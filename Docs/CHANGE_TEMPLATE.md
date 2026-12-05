@@ -1,6 +1,6 @@
 # Change entry template
 
-Use the next prompt number and the local date. Replace `SYNOPSIS.md` with the latest completed entry and append that exact entry to `LOG.md`. Include each section, using “None” when appropriate. Keep unresolved questions visible until answered. Update `ARCHITECTURE.md` whenever architecture changes.
+Use the next prompt number and the local date. Replace `SYNOPSIS.md` with the latest completed entry and append that exact entry to `LOG.md`. Include each section, using “None” when appropriate. Keep unresolved questions visible until answered. Update `ARCHITECTURE.md` whenever architecture changes, `FLAGS.md` when follow-ups change, and `PLAN.md` when progress changes. End each response with a recommended commit message.
 
 ## Overview
 - Date: YYYY-MM-DD
