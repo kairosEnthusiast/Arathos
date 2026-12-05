@@ -1,0 +1,7 @@
+{
+    "name": "Arathos.EditModeTests",
+    "rootNamespace": "Arathos.Tests",
+    "references": ["Arathos.Runtime"],
+    "includePlatforms": ["Editor"],
+    "optionalUnityReferences": ["TestAssemblies"]
+}
