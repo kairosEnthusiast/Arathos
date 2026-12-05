@@ -54,3 +54,85 @@
 - Twelve Arathos EditMode test cases passed in the running Unity Editor. Unity's recompile command reported that it could not read the Editor console, so its diagnostic report may be incomplete.
 - No scene or UI is connected to the new calculations. No commit was made.
 
+
+## Overview
+- Date: 2026-12-05
+- Prompt: 3
+- Investigated a reported Unity Pipeline `ObjectDisposedException` when serving an Editor command.
+
+## Mechanical Changes
+- None.
+
+## Architectural Changes
+- None. Added a Pipeline troubleshooting flag in `Docs/FLAGS.md`.
+
+## Questions
+- What are the energy cap, starting energy, and energy reset rules?
+- How large is a hand, how many plays are allowed per turn, and do poker combinations matter?
+- What happens to club bonus when no other suit is played? Is it split between effect types or individual cards, and what determines trigger order?
+- After encounters, does the player choose one of the three preset buckets, receive all three, or select individual cards within them?
+
+## Recommendations for Next Steps
+- Continue the combat prototype after the basic hand and turn rules are defined.
+- If the Pipeline error recurs, record the command being run and whether Unity was recompiling, then investigate the reproduction.
+
+## Troubleshooting
+- Pipeline 1.0.1 is reachable and is the latest version reported by the CLI. A live console status request succeeded and reports no active compilation failure; Unity's console still reports one error.
+- The stack trace shows an attempt to send an error response after the HTTP response had been disposed. The cause and any connection to the earlier incomplete CLI diagnostic report are unconfirmed.
+- No game code or Pipeline package files were changed, and the Unity console was not cleared.
+
+
+## Overview
+- Date: 2026-12-05
+- Prompt: 4
+- Changed the combat direction to Slay the Spire-style hands, cards and health, retaining the superhero-versus-kaiju setting and first-person encounter framing.
+
+## Mechanical Changes
+- Removed the cancelled playing-card suits, numeric values and club-energy/bonus calculations. Card definitions have a configurable energy cost again.
+- Deck draw, discard and shuffle building blocks remain; no playable combat, hands, health or effects are implemented yet.
+
+## Architectural Changes
+- Removed the unused suit-specific runtime code and its tests. Updated `Docs/ARCHITECTURE.md`, the phased plan and revisit flags for the new direction.
+
+## Questions
+- How closely should energy, hand size, draw and discard rules follow Slay the Spire, and what starting health should the player have?
+- Should enemies still use their own decks and preferred moves under the revised combat system?
+- Are money and the three preset card-reward buckets still intended, and how should bucket selection work?
+
+## Recommendations for Next Steps
+- Define a small first encounter and implement health, energy, hands, basic card effects and an enemy action loop.
+- Keep the requested setting, reward structure and presentation in view while the new combat rules are developed.
+
+## Troubleshooting
+- Unity recompiled without reported diagnostics, and all three remaining Arathos EditMode tests passed after recompilation.
+- The previously reported Pipeline response error remains flagged for investigation if it recurs. No commit was made.
+
+
+## Overview
+- Date: 2026-12-05
+- Prompt: 5
+- Built a standalone superhero-versus-kaiju encounter prototype. Confirmed the direction that enemies have their own decks and preferred moves.
+
+## Mechanical Changes
+- The hero begins with 50 health, a shuffled ten-card deck, a five-card hand and three energy each turn. Strike costs 1 and deals 6; Guard costs 1 and grants 5 block; Heavy Strike costs 2 and deals 11.
+- End turn discards the hand, resolves the kaiju's visible intent, resets the hero's block and energy, then draws five. Empty draw piles recycle and shuffle discards.
+- The 55-health kaiju has a separate move deck. It draws two candidates, favors the stronger attack, discards the other and shows its selected intent. Its block lasts until its next action. Victory, defeat and restart are implemented. Values and AI are placeholders.
+
+## Architectural Changes
+- Added a standalone `Encounter` state model and temporary immediate-mode `EncounterView`, wired into `Assets/Arathos/Scenes/PrototypeEncounter.unity`. The prototype uses hardcoded moves rather than production card assets; see `Docs/ARCHITECTURE.md`.
+- Updated the plan and flags with progress, the confirmed enemy direction and prototype limitations.
+
+## Questions
+- Are money and the three preset card-reward buckets still intended, and how should bucket selection work?
+- What should the first hero's theme, signature powers and visual direction be?
+- Which prototype combat values and enemy preference rules should change after playtesting?
+
+## Recommendations for Next Steps
+- Play the prototype, tune the combat loop, then connect encounters to data-driven cards, enemy definitions and production UI.
+- Add encounter transitions, animations and a reward screen after the core interaction is approved.
+
+## Troubleshooting
+- Open `Assets/Arathos/Scenes/PrototypeEncounter.unity` in Unity and press Play. Click a card to play it, then use End Turn; Restart begins a fresh encounter.
+- Six Arathos EditMode tests passed. A Unity Game view capture showed the hand, enemy intent and health bars. Automated simulated pointer input did not change the capture, so actual mouse interaction still needs manual verification.
+- The Pipeline response error recurred during a domain reload; the Editor recovered. No commit was made.
+
