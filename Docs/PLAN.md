@@ -4,20 +4,21 @@ Status: [x] implemented, [~] partially implemented, [ ] planned. This is a worki
 
 ## Vision
 
-Modern superhero world with some 1990s character, facing kaiju. First-person framing with the enemy or friendly encounter ahead and possibly the player's arms at the sides. The game is a 2D deckbuilder with a standard playing-card foundation, inspired by Balatro and Slay the Spire.
+Modern superhero world with some 1990s character, facing kaiju. First-person framing with the enemy or friendly encounter ahead and possibly the player's arms at the sides. The game is a 2D deckbuilder following Slay the Spire's style of hands, cards, and health.
 
 ## Implementation
 
-- [~] Card foundation: card definitions have suits and values; deck piles support drawing, discarding and explicit shuffling. Aces are worth 1, Jacks 11, Queens 12 and Kings 13. Rank identity, standard deck generation, in-game cards and effect execution remain.
-- [~] Club energy and bonus distribution: energy fills to the cap, with excess immediately available as bonus; divide bonus points evenly across other effect types, remainder to the first effect. The calculations exist; integration and trigger order remain.
-- [ ] Encounter start: play animations, shuffle deck, draw initial hand.
-- [ ] Combat: select up to five cards per play. Hearts heal, spades defend, diamonds attack, clubs build energy; club points above maximum energy support other card effects. Define target, turn and remaining resource rules first.
-- [ ] Enemies use the same underlying card rules, with tailored decks and preferred moves.
-- [ ] Encounter rewards: money and access to three preset card buckets for deck additions; define the exact choice and contents.
-- [ ] Shops, artifacts, friendly and other events, enemy encounters, bosses, and stage bosses.
-- [ ] First-person encounter presentation, optional visible arms, animations, and a 2D card interface.
+- [~] Card foundation: reusable card definitions and deck piles exist. The encounter prototype currently uses its own temporary move data; data-driven card effects and presentation remain.
+- [~] Encounter start: prototype shuffles both decks and draws a hand; animations remain.
+- [~] Combat: one playable prototype encounter has health, energy, hands, attack and block cards, enemy actions, victory, defeat and restart. All values and UI are temporary.
+- [~] Enemies have their own deck and preferred moves. The prototype kaiju draws two candidates and chooses one attack-favored move. Planned: each monster has its own strategy script, plays multiple affordable cards up to its energy, and can react to the player's previous turn.
+- [~] Encounter rewards: victory automatically grants placeholder money and offers three randomized buckets of three basic cards; one bucket adds its cards to the run deck. Proper bucket definitions, balance and rewards remain.
+- [~] City map: starts at one point with four separate routes, two on each side, leading to a west or east boss. Run health, deck and an equipment inventory are available on the map. Route art, content and full city design remain.
+- [~] Inventory: a placeholder paper doll has head, body, hands, legs and accessory slots. Two sample items can be equipped or removed, without gameplay effects; real items, stats and persistence remain.
+- [~] Artifacts: a reserved top-of-screen bar exists; acquiring artifacts and their effects remain. Shops, events, bosses and stage bosses remain.
+- [~] First-person encounter layout: centered enemy sprite space, background slot, enemy health above, player energy and health at left, draw and discard at right, cards below. Optional enemy idle frames can loop. Background art, player arms, action animations and final UI remain.
 - [ ] Progression, saving, balancing, audiovisual polish, and release workflow as the game takes shape.
 
 ## Current boundary
 
-No playable encounter or visual interface is implemented. Next, settle enough of the card-play rules to build a small testable combat prototype.
+`Assets/Arathos/Scenes/PrototypeEncounter.unity` starts on the map and contains a placeholder combat, reward and city route loop. The run carries money, health, equipment and its growing deck between fights. Bosses currently differ only in name and health; production cards, saves, shops and varied enemies remain.
