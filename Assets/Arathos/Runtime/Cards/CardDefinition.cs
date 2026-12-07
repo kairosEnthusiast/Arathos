@@ -6,7 +6,7 @@ namespace Arathos.Cards
 {
     public enum CardEffect { Damage, Block, Weakness, Heal, Draw, Energy, Vulnerable, Frail, Strength, Dexterity, Poison, Artifact, Thorns, Intangible, Regen, Doom, StrengthDown, DexterityDown }
     public enum EffectTarget { Automatic, Self, SelectedEnemy, AllEnemies, SelectedEnemies }
-    public enum CardRarity { Common, Uncommon, Rare, Special }
+    public enum CardRarity { Common, Uncommon, Rare, Special, Epic, Legendary }
 
     [Serializable]
     public sealed class CardEffectEntry
@@ -23,6 +23,7 @@ namespace Arathos.Cards
     public sealed class CardDefinition : ScriptableObject
     {
         [SerializeField] private string displayName;
+        [SerializeField, HideInInspector] private string persistentId;
         [SerializeField, TextArea] private string description;
         [SerializeField] private Sprite artwork;
         [SerializeField, Min(0)] private int cost;
@@ -33,6 +34,7 @@ namespace Arathos.Cards
         [SerializeField, Tooltip("Empty means available in every biome.")] private List<BiomeDefinition> biomes = new List<BiomeDefinition>();
 
         public string DisplayName => displayName;
+        public string PersistentId => persistentId;
         public string Description => description;
         public Sprite Artwork => artwork;
         public int Cost => cost;
@@ -41,5 +43,11 @@ namespace Arathos.Cards
         public int StartingCopies => startingCopies;
         public bool Lootable => rewardEligible;
         public bool AvailableIn(BiomeDefinition biome) => biomes.Count == 0 || (biome != null && biomes.Contains(biome));
+#if UNITY_EDITOR
+        private void OnValidate()
+        {
+            if (string.IsNullOrEmpty(persistentId)) persistentId = Guid.NewGuid().ToString("N");
+        }
+#endif
     }
 }

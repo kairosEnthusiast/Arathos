@@ -12,6 +12,7 @@ MonoBehaviour:
   m_Script: {fileID: 11500000, guid: 3c6e9b1526401244fb86ac60d9896086, type: 3}
   m_Name: KaijuGuard
   m_EditorClassIdentifier: 
+  persistentId: dec4f38b7f9e4821b561940441ea0569
   displayName: Guard
   description: Gain 4 block.
   artwork: {fileID: 0}

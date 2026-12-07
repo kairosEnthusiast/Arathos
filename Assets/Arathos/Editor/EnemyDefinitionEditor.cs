@@ -39,6 +39,12 @@ namespace Arathos.Editor
                 if (rule == null || rule.Card == null || !enemy.CardPool.Any(entry => entry != null && entry.Card == rule.Card))
                     EditorGUILayout.HelpBox("Every move rule must reference a card in this enemy's pool.", MessageType.Warning);
             }
+            foreach (var pool in enemy.RewardPools)
+            {
+                if (pool == null || pool.Weight <= 0 || pool.Cards.Count == 0)
+                    EditorGUILayout.HelpBox("Reward pools need a positive weight and at least one lootable card in the player card catalogue.", MessageType.Warning);
+            }
+            EditorGUILayout.HelpBox("Money Reward is awarded once when this enemy dies. Reward Pool rarity and weight control prototype bucket selection; only lootable, biome-compatible player-catalogue cards can appear.", MessageType.None);
             EditorGUILayout.HelpBox("Only drawn cards can be used. Matching rules select the highest priority; a card with rules cannot be used when none match. Health and player-attack conditions are checked when the next visible turn is planned.", MessageType.None);
         }
     }

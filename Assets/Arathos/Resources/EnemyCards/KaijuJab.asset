@@ -12,6 +12,7 @@ MonoBehaviour:
   m_Script: {fileID: 11500000, guid: 3c6e9b1526401244fb86ac60d9896086, type: 3}
   m_Name: KaijuJab
   m_EditorClassIdentifier: 
+  persistentId: d7cb8111ba1b4a68adc5376bea968d82
   displayName: Jab
   description: Deal 2 damage.
   artwork: {fileID: 0}

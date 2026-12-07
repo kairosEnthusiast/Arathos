@@ -12,6 +12,7 @@ MonoBehaviour:
   m_Script: {fileID: 11500000, guid: 599d91538c044643a13a15ff37c0c46b, type: 3}
   m_Name: EastKaiju
   m_EditorClassIdentifier: 
+  persistentId: c57371cb0638498f9fb078639961c60c
   enemyName: Kaiju
   enemyHealth: 55
   boss: 0

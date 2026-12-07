@@ -12,6 +12,7 @@ MonoBehaviour:
   m_Script: {fileID: 11500000, guid: 599d91538c044643a13a15ff37c0c46b, type: 3}
   m_Name: WestBoss
   m_EditorClassIdentifier: 
+  persistentId: c88896d3169443e0bff31333fc71aede
   enemyName: West Boss
   enemyHealth: 70
   boss: 1

@@ -12,6 +12,7 @@ MonoBehaviour:
   m_Script: {fileID: 11500000, guid: 3c6e9b1526401244fb86ac60d9896086, type: 3}
   m_Name: Recovery
   m_EditorClassIdentifier:
+  persistentId: f317fd974b6d460a87b99de58f037657
   displayName: Recovery
   description: Heal 4 and draw 1 card.
   artwork: {fileID: 0}

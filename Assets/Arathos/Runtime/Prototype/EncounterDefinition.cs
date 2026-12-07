@@ -20,11 +20,13 @@ namespace Arathos.Prototype
     public sealed class EncounterDefinition : ScriptableObject
     {
         [SerializeField] private string enemyName = "Kaiju";
+        [SerializeField, HideInInspector] private string persistentId;
         [SerializeField, Min(1)] private int enemyHealth = 55;
         [SerializeField] private bool boss;
         [SerializeField, Tooltip("Empty means available in every biome.")] private List<BiomeDefinition> biomes = new List<BiomeDefinition>();
         [SerializeField, Tooltip("Optional: leave empty to use the single enemy above.")] private List<EnemySpawn> enemies = new List<EnemySpawn>();
         public string EnemyName => enemyName;
+        public string PersistentId => persistentId;
         public int EnemyHealth => enemyHealth;
         public bool Boss => boss;
         public IReadOnlyList<EnemySpawn> Enemies => enemies.AsReadOnly();
@@ -35,5 +37,11 @@ namespace Arathos.Prototype
                 if (spawn == null || (spawn.Enemy != null && (!spawn.Enemy.AvailableIn(biome) || !spawn.Enemy.ReadyForCombat()))) return false;
             return true;
         }
+#if UNITY_EDITOR
+        private void OnValidate()
+        {
+            if (string.IsNullOrEmpty(persistentId)) persistentId = Guid.NewGuid().ToString("N");
+        }
+#endif
     }
 }

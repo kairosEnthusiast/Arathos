@@ -12,6 +12,14 @@ MonoBehaviour:
   m_Script: {fileID: 11500000, guid: e8b82dc028a04467ae9f64cc80c9c03a, type: 3}
   m_Name: EastBossEnemy
   m_EditorClassIdentifier: 
+  moneyReward: 25
+  rewardPools:
+  - rarity: 0
+    weight: 10
+    cards:
+    - {fileID: 11400000, guid: 41e9afb5b2679ec4ca8a5c48bccef126, type: 2}
+    - {fileID: 11400000, guid: a3d46f5cf7212854c96a06a44cec8019, type: 2}
+    - {fileID: 11400000, guid: 1648c079cd39eaf44a4e36334c046151, type: 2}
   displayName: East Boss
   maxHealth: 80
   energyPerTurn: 3

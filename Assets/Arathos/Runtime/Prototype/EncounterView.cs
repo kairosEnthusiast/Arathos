@@ -2,6 +2,8 @@ using UnityEngine;
 using Arathos.Cards;
 using System.Linq;
 using System.Collections.Generic;
+using System;
+using System.IO;
 
 namespace Arathos.Prototype
 {
@@ -16,6 +18,10 @@ namespace Arathos.Prototype
         private string openPile;
         private float rewardStarted;
         private Vector2 pileScroll;
+        private Vector2 inventoryScroll;
+        private bool showRunMenu = true;
+        private string saveError;
+        private bool preserveBackupOnNextSave;
         private int selectedEnemy;
         private readonly HashSet<int> selectedEnemies = new HashSet<int>();
         private sealed class HandVisual
@@ -34,7 +40,6 @@ namespace Arathos.Prototype
         private void Awake()
         {
             white = Texture2D.whiteTexture;
-            Restart();
         }
 
         private void Restart()
@@ -47,6 +52,47 @@ namespace Arathos.Prototype
             selectedEnemy = 0;
             selectedEnemies.Clear(); selectedEnemies.Add(0);
             ResetHandVisuals();
+            showRunMenu = false;
+            SaveCheckpoint();
+        }
+
+        private void SaveCheckpoint()
+        {
+            if (run == null) return;
+            try { RunSaveStore.Write(RunSaveStore.DefaultPath, run.CaptureSave(), preserveBackupOnNextSave); preserveBackupOnNextSave = false; saveError = null; }
+            catch (Exception ex) { saveError = "Save failed: " + ex.Message; Debug.LogError(saveError); }
+        }
+
+        private void LoadCheckpoint(string path)
+        {
+            try
+            {
+                var cards = Resources.LoadAll<CardDefinition>("PrototypeCards").OrderBy(card => card.name);
+                var biomes = new[] { Resources.Load<BiomeDefinition>("PrototypeBiomes/West"), Resources.Load<BiomeDefinition>("PrototypeBiomes/East") };
+                run = PrototypeRun.Restore(RunSaveStore.Read(path), cards, biomes, Resources.LoadAll<EncounterDefinition>("PrototypeEncounters"));
+                encounter = run.Encounter;
+                openPile = null; selectedEnemy = 0;
+                selectedEnemies.Clear(); selectedEnemies.Add(0);
+                ResetHandVisuals();
+                rewardStarted = Time.unscaledTime - 1f;
+                preserveBackupOnNextSave = path == RunSaveStore.DefaultPath + ".bak";
+                showRunMenu = false; saveError = null;
+            }
+            catch (Exception ex) { saveError = "Could not load save: " + ex.Message; Debug.LogError(saveError); }
+        }
+
+        private void RestartFight()
+        {
+            try
+            {
+                var cards = Resources.LoadAll<CardDefinition>("PrototypeCards").OrderBy(card => card.name);
+                var biomes = new[] { Resources.Load<BiomeDefinition>("PrototypeBiomes/West"), Resources.Load<BiomeDefinition>("PrototypeBiomes/East") };
+                run = PrototypeRun.Restore(run.CaptureSave(), cards, biomes, Resources.LoadAll<EncounterDefinition>("PrototypeEncounters"));
+                encounter = run.Encounter; selectedEnemy = 0;
+                selectedEnemies.Clear(); selectedEnemies.Add(0);
+                ResetHandVisuals();
+            }
+            catch (Exception ex) { saveError = "Could not restart fight: " + ex.Message; Debug.LogError(saveError); }
         }
 
         private void Update()
@@ -83,12 +129,12 @@ namespace Arathos.Prototype
 
         private void OnGUI()
         {
-            if (run == null) return;
             float scale = Mathf.Min(Screen.width / 1200f, Screen.height / 700f);
             float x = (Screen.width - 1200 * scale) / 2;
             float y = (Screen.height - 700 * scale) / 2;
             GUI.matrix = Matrix4x4.TRS(new Vector3(x, y, 0), Quaternion.identity, Vector3.one * scale);
             Box(new Rect(0, 0, 1200, 700), new Color(0.06f, 0.08f, 0.13f));
+            if (showRunMenu || run == null) { DrawRunMenu(); return; }
             if (run.Screen == RunScreen.Reward) { DrawReward(); return; }
             if (run.Screen == RunScreen.Map || run.Screen == RunScreen.Complete) { DrawMap(); return; }
             var battlefield = new Rect(0, 0, 1200, 470);
@@ -122,7 +168,7 @@ namespace Arathos.Prototype
                 Rect baseRect = new Rect(handVisuals[i].Position.x, handVisuals[i].Position.y, cardStep - 8, 160);
                 bool hovered = GUI.enabled && new Rect(baseRect.x, baseRect.y - 12, baseRect.width, baseRect.height + 12).Contains(Event.current.mousePosition);
                 Rect cardRect = new Rect(baseRect.x, baseRect.y - (hovered && dragIndex != i ? 12 : 0), baseRect.width, baseRect.height);
-                Color rim = card.Rarity == CardRarity.Rare ? new Color(0.82f, 0.63f, 0.3f) : card.Rarity == CardRarity.Uncommon ? new Color(0.53f, 0.7f, 0.76f) : new Color(0.62f, 0.62f, 0.58f);
+                Color rim = card.Rarity == CardRarity.Legendary ? new Color(0.95f, 0.62f, 0.2f) : card.Rarity == CardRarity.Epic ? new Color(0.68f, 0.45f, 0.85f) : card.Rarity == CardRarity.Rare ? new Color(0.82f, 0.63f, 0.3f) : card.Rarity == CardRarity.Uncommon ? new Color(0.53f, 0.7f, 0.76f) : new Color(0.62f, 0.62f, 0.58f);
                 Box(new Rect(cardRect.x + 5, cardRect.y + 7, cardRect.width, cardRect.height), new Color(0, 0, 0, 0.45f));
                 Box(cardRect, rim);
                 Box(new Rect(cardRect.x + 3, cardRect.y + 3, cardRect.width - 6, cardRect.height - 6), GUI.enabled ? new Color(0.16f, 0.20f, 0.23f) : new Color(0.09f, 0.11f, 0.13f));
@@ -137,11 +183,35 @@ namespace Arathos.Prototype
                 GUI.Label(new Rect(cardRect.x + 5, cardRect.y + 132, cardRect.width - 10, 22), $"{card.Cost} energy  |  {card.Rarity}", cardStyle);
             }
             GUI.enabled = openPile == null && encounter.Result == EncounterResult.Ongoing;
-            if (GUI.Button(new Rect(1025, 490, 150, 65), "END TURN")) { encounter.EndTurn(); ResetHandVisuals(); }
+            if (GUI.Button(new Rect(1025, 490, 150, 65), "END TURN")) { encounter.EndTurn(); ResetHandVisuals(); AfterCombatAction(); }
             GUI.enabled = openPile == null;
-            if (GUI.Button(new Rect(1025, 570, 150, 55), "RESTART")) Restart();
+            if (GUI.Button(new Rect(1025, 570, 150, 55), "RESTART FIGHT")) RestartFight();
             GUI.enabled = true;
             if (openPile != null) DrawPile();
+            DrawSaveError();
+        }
+
+        private void DrawRunMenu()
+        {
+            Label(new Rect(400, 110, 500, 60), "ARATHOS", 34, Color.white);
+            if (File.Exists(RunSaveStore.DefaultPath) && GUI.Button(new Rect(400, 220, 400, 65), "CONTINUE")) LoadCheckpoint(RunSaveStore.DefaultPath);
+            if (GUI.Button(new Rect(400, 305, 400, 65), "NEW RUN")) Restart();
+            if ((saveError != null || !File.Exists(RunSaveStore.DefaultPath)) && File.Exists(RunSaveStore.DefaultPath + ".bak") && GUI.Button(new Rect(400, 390, 400, 55), "LOAD BACKUP")) LoadCheckpoint(RunSaveStore.DefaultPath + ".bak");
+            DrawSaveError();
+        }
+
+        private void DrawSaveError()
+        {
+            if (string.IsNullOrEmpty(saveError)) return;
+            var style = new GUIStyle(GUI.skin.label) { wordWrap = true, fontSize = 14 };
+            style.normal.textColor = new Color(1f, 0.55f, 0.45f);
+            GUI.Label(new Rect(80, 650, 1040, 45), saveError, style);
+        }
+
+        private void AfterCombatAction()
+        {
+            run.RefreshCombatRewards();
+            if (run.CollectVictory()) { rewardStarted = Time.unscaledTime; SaveCheckpoint(); }
         }
 
         private bool HandleCardInput(int index, Rect rect, float step)
@@ -180,7 +250,7 @@ namespace Arathos.Prototype
                     if (selectedEnemy < encounter.Enemies.Count && !encounter.Enemies[selectedEnemy].Alive)
                         for (int j = 0; j < encounter.Enemies.Count; j++) if (encounter.Enemies[j].Alive) { selectedEnemy = j; break; }
                     if (selectedEnemies.Count == 0 && encounter.Enemies[selectedEnemy].Alive) selectedEnemies.Add(selectedEnemy);
-                    if (run.CollectVictory()) rewardStarted = Time.unscaledTime;
+                    AfterCombatAction();
                     played = true;
                 }
                 dragIndex = -1; GUIUtility.hotControl = 0; current.Use();
@@ -261,24 +331,26 @@ namespace Arathos.Prototype
         private void DrawReward()
         {
             Box(new Rect(50, 30, 1100, 640), new Color(0.12f, 0.17f, 0.22f));
-            int displayed = Mathf.RoundToInt(PrototypeRun.RewardMoney * Mathf.Clamp01((Time.unscaledTime - rewardStarted) / 0.7f));
-            Label(new Rect(80, 55, 950, 35), $"MONEY COLLECTED: +{displayed}     TOTAL: {run.Money - PrototypeRun.RewardMoney + displayed}", 22, new Color(0.94f, 0.77f, 0.39f));
+            int displayed = Mathf.RoundToInt(run.LastRewardMoney * Mathf.Clamp01((Time.unscaledTime - rewardStarted) / 0.7f));
+            Label(new Rect(80, 55, 950, 35), $"MONEY COLLECTED: +{displayed}     TOTAL: {run.Money - run.LastRewardMoney + displayed}", 22, new Color(0.94f, 0.77f, 0.39f));
             Label(new Rect(80, 130, 900, 35), "Choose a bucket: add all three cards to your deck", 24, Color.white);
             if (run.Buckets.Count == 0)
             {
                 Label(new Rect(80, 190, 900, 35), "No lootable cards are available in this biome.", 20, Color.white);
-                if (GUI.Button(new Rect(80, 250, 220, 55), "CONTINUE")) run.ContinueWithoutReward();
+                if (GUI.Button(new Rect(80, 250, 220, 55), "CONTINUE") && run.ContinueWithoutReward()) SaveCheckpoint();
             }
             for (int i = 0; i < run.Buckets.Count; i++)
             {
                 var cards = run.Buckets[i];
-                string text = $"BUCKET {i + 1}\n\n{cards[0].DisplayName} ({cards[0].Rarity})\n\n{cards[1].DisplayName} ({cards[1].Rarity})\n\n{cards[2].DisplayName} ({cards[2].Rarity})\n\nADD TO DECK";
-                if (GUI.Button(new Rect(85 + i * 350, 205, 300, 330), text)) { run.ChooseBucket(i); return; }
+                string text = $"{run.BucketRarities[i].ToString().ToUpperInvariant()} BUCKET\n\n{cards[0].DisplayName}\n\n{cards[1].DisplayName}\n\n{cards[2].DisplayName}\n\nADD TO DECK";
+                if (GUI.Button(new Rect(85 + i * 350, 205, 300, 330), text)) { if (run.ChooseBucket(i)) SaveCheckpoint(); return; }
             }
+            DrawSaveError();
         }
 
         private void DrawMap()
         {
+            if (openPile == "Inventory") { DrawInventory(); DrawSaveError(); return; }
             Box(new Rect(50, 30, 1100, 640), new Color(0.12f, 0.17f, 0.22f));
             Label(new Rect(75, 43, 220, 32), "CITY MAP", 25, Color.white);
             Label(new Rect(310, 48, 400, 25), $"Health {run.PlayerHealth}/{Encounter.PlayerMaxHealth}   |   Money {run.Money}", 18, Color.white);
@@ -313,8 +385,8 @@ namespace Arathos.Prototype
                 if (MapNode(2, 1, new Rect(755, 500, 190, 70), "EAST BOSS")) return;
             }
             GUI.enabled = true;
-            if (openPile == "Inventory") DrawInventory();
-            else if (openPile == "Run deck") DrawPile();
+            if (openPile == "Run deck") DrawPile();
+            DrawSaveError();
         }
 
         private bool MapNode(int row, int col, Rect rect, string title)
@@ -323,6 +395,7 @@ namespace Arathos.Prototype
             bool selected = GUI.Button(rect, title);
             GUI.enabled = true;
             if (!selected || !run.Visit(row, col)) return false;
+            SaveCheckpoint();
             encounter = run.Encounter;
             openPile = null;
             selectedEnemy = 0;
@@ -333,25 +406,34 @@ namespace Arathos.Prototype
 
         private void DrawInventory()
         {
-            Box(new Rect(0, 0, 1200, 700), new Color(0, 0, 0, 0.75f));
-            Box(new Rect(220, 65, 760, 570), new Color(0.1f, 0.14f, 0.19f));
-            Label(new Rect(250, 85, 300, 35), "INVENTORY", 25, Color.white);
-            if (GUI.Button(new Rect(850, 85, 100, 35), "CLOSE")) { openPile = null; return; }
-            Label(new Rect(260, 135, 400, 25), "PAPER DOLL  -  click a slot to remove", 16, Color.white);
-            Slot(EquipmentSlot.Head, new Rect(400, 175, 150, 55));
-            Slot(EquipmentSlot.Body, new Rect(400, 250, 150, 65));
-            Slot(EquipmentSlot.Hands, new Rect(250, 260, 130, 55));
-            Slot(EquipmentSlot.Accessory, new Rect(570, 260, 130, 55));
-            Slot(EquipmentSlot.Legs, new Rect(400, 335, 150, 55));
-            Label(new Rect(250, 425, 660, 25), "BAG  -  click an item to equip (placeholder items)", 16, Color.white);
-            for (int i = 0; i < run.Inventory.Count; i++)
-                if (GUI.Button(new Rect(250 + (i % 3) * 225, 465 + (i / 3) * 50, 205, 40), run.Inventory[i].Name)) { run.Equip(i); break; }
+            Box(new Rect(0, 0, 1200, 700), new Color(0.08f, 0.11f, 0.15f));
+            Label(new Rect(65, 45, 300, 35), "INVENTORY", 25, Color.white);
+            Label(new Rect(720, 48, 260, 30), $"MONEY  {run.Money}", 20, new Color(0.94f, 0.77f, 0.39f));
+            if (GUI.Button(new Rect(1010, 45, 130, 42), "BACK TO MAP")) { openPile = null; return; }
+            Label(new Rect(65, 115, 440, 25), "EQUIPMENT  -  click a slot to remove", 16, Color.white);
+            Slot(EquipmentSlot.Head, new Rect(230, 160, 150, 60));
+            Slot(EquipmentSlot.Body, new Rect(230, 240, 150, 70));
+            Slot(EquipmentSlot.Hands, new Rect(65, 250, 140, 55));
+            Slot(EquipmentSlot.Accessory, new Rect(405, 250, 140, 55));
+            Slot(EquipmentSlot.Legs, new Rect(230, 330, 150, 60));
+            Label(new Rect(630, 115, 500, 25), "BAG  -  click an item to equip", 16, Color.white);
+            int rows = Mathf.Max(4, Mathf.CeilToInt(run.Inventory.Count / 4f));
+            inventoryScroll = GUI.BeginScrollView(new Rect(630, 155, 510, 420), inventoryScroll, new Rect(0, 0, 480, rows * 90));
+            for (int i = 0; i < rows * 4; i++)
+            {
+                string text = i < run.Inventory.Count ? run.Inventory[i].Name : "";
+                if (GUI.Button(new Rect((i % 4) * 120, (i / 4) * 90, 110, 80), text) && i < run.Inventory.Count)
+                { if (run.Equip(i)) SaveCheckpoint(); break; }
+            }
+            GUI.EndScrollView();
+            Label(new Rect(65, 470, 450, 25), "RELICS", 16, Color.white);
+            Label(new Rect(65, 500, 500, 80), run.Relics.Count == 0 ? "No relics yet." : string.Join(", ", run.Relics), 14, Color.white);
         }
 
         private void Slot(EquipmentSlot slot, Rect rect)
         {
             var item = run.Equipped(slot);
-            if (GUI.Button(rect, $"{slot}\n{(item == null ? "Empty" : item.Name)}") && item != null) run.Unequip(slot);
+            if (GUI.Button(rect, $"{slot}\n{(item == null ? "Empty" : item.Name)}") && item != null && run.Unequip(slot)) SaveCheckpoint();
         }
 
         private void Road(Vector2 from, Vector2 to)

@@ -12,6 +12,7 @@ MonoBehaviour:
   m_Script: {fileID: 11500000, guid: 3c6e9b1526401244fb86ac60d9896086, type: 3}
   m_Name: HeavyStrike
   m_EditorClassIdentifier: 
+  persistentId: 014b6a73cb5845848936e55e63d6af25
   displayName: Heavy Strike
   description: Deal 11 damage.
   artwork: {fileID: 0}

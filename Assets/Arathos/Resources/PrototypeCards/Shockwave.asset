@@ -12,6 +12,7 @@ MonoBehaviour:
   m_Script: {fileID: 11500000, guid: 3c6e9b1526401244fb86ac60d9896086, type: 3}
   m_Name: Shockwave
   m_EditorClassIdentifier:
+  persistentId: 086556fbe05249bb88412074ed4b372e
   displayName: Shockwave
   description: Deal 4 damage and apply 1 Weak to all enemies.
   artwork: {fileID: 0}

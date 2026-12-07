@@ -12,6 +12,7 @@ MonoBehaviour:
   m_Script: {fileID: 11500000, guid: 3c6e9b1526401244fb86ac60d9896086, type: 3}
   m_Name: KaijuSmash
   m_EditorClassIdentifier: 
+  persistentId: 80911592fdf24f2cb3b50a4a8fc1cc42
   displayName: Smash
   description: Deal 6 damage.
   artwork: {fileID: 0}

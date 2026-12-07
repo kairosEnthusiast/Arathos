@@ -12,6 +12,7 @@ MonoBehaviour:
   m_Script: {fileID: 11500000, guid: 3c6e9b1526401244fb86ac60d9896086, type: 3}
   m_Name: Strike
   m_EditorClassIdentifier: 
+  persistentId: c7ea36c07807432b9ba32a2c64da2b58
   displayName: Strike
   description: Deal 6 damage.
   artwork: {fileID: 0}

@@ -12,6 +12,7 @@ MonoBehaviour:
   m_Script: {fileID: 11500000, guid: 3c6e9b1526401244fb86ac60d9896086, type: 3}
   m_Name: Guard
   m_EditorClassIdentifier: 
+  persistentId: 6602e43d6a534cef82317429c176d5f9
   displayName: Guard
   description: Gain 5 block.
   artwork: {fileID: 0}

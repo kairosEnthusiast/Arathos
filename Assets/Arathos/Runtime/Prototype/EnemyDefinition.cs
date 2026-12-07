@@ -6,6 +6,18 @@ using UnityEngine;
 namespace Arathos.Prototype
 {
     public enum EnemyCondition { Always, HealthAtOrBelowPercent, HealthAtOrAbovePercent, TurnAtLeast, PlayerAttacksLastTurnAtLeast, AlliesDefeatedAtLeast }
+    public enum RewardRarity { Common, Uncommon, Rare, Epic, Legendary }
+
+    [Serializable]
+    public sealed class EnemyRewardPool
+    {
+        [SerializeField] private RewardRarity rarity;
+        [SerializeField, Min(0)] private int weight = 1;
+        [SerializeField] private List<CardDefinition> cards = new List<CardDefinition>();
+        public RewardRarity Rarity => rarity;
+        public int Weight => weight;
+        public IReadOnlyList<CardDefinition> Cards => cards.AsReadOnly();
+    }
 
     [Serializable]
     public sealed class EnemyCardCopies
@@ -39,6 +51,8 @@ namespace Arathos.Prototype
     public sealed class EnemyDefinition : ScriptableObject
     {
         [SerializeField] private string displayName = "Enemy";
+        [SerializeField, Min(0)] private int moneyReward = 25;
+        [SerializeField] private List<EnemyRewardPool> rewardPools = new List<EnemyRewardPool>();
         [SerializeField, Min(1)] private int maxHealth = 55;
         [SerializeField, Min(0)] private int energyPerTurn = 3;
         [SerializeField, Min(1)] private int cardsPerTurn = 5;
@@ -47,6 +61,8 @@ namespace Arathos.Prototype
         [SerializeField] private List<EnemyCardCopies> cardPool = new List<EnemyCardCopies>();
         [SerializeField, Tooltip("Rules only apply when their card is drawn. Higher priority wins. A card with rules is unavailable unless a rule matches.")] private List<EnemyMoveRule> moveset = new List<EnemyMoveRule>();
         public string DisplayName => displayName;
+        public int MoneyReward => moneyReward;
+        public IReadOnlyList<EnemyRewardPool> RewardPools => rewardPools.AsReadOnly();
         public int MaxHealth => maxHealth;
         public int EnergyPerTurn => energyPerTurn;
         public int CardsPerTurn => cardsPerTurn;
