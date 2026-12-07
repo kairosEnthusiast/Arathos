@@ -19,6 +19,7 @@ namespace Arathos.Prototype
         private float rewardStarted;
         private Vector2 pileScroll;
         private Vector2 inventoryScroll;
+        private int selectedConsumableSlot;
         private bool showRunMenu = true;
         private string saveError;
         private bool preserveBackupOnNextSave;
@@ -46,7 +47,7 @@ namespace Arathos.Prototype
         {
             run = new PrototypeRun(unchecked((int)System.DateTime.UtcNow.Ticks), Resources.LoadAll<CardDefinition>("PrototypeCards").OrderBy(card => card.name),
                 new[] { Resources.Load<BiomeDefinition>("PrototypeBiomes/West"), Resources.Load<BiomeDefinition>("PrototypeBiomes/East") },
-                Resources.LoadAll<EncounterDefinition>("PrototypeEncounters"));
+                Resources.LoadAll<EncounterDefinition>("PrototypeEncounters"), itemDefinitions: Resources.LoadAll<ItemDefinition>("PrototypeItems").OrderBy(item => item.name));
             encounter = run.Encounter;
             openPile = null;
             selectedEnemy = 0;
@@ -98,6 +99,8 @@ namespace Arathos.Prototype
         private void Update()
         {
             if (run == null || run.Screen != RunScreen.Combat || encounter == null) return;
+            if (encounter.Result == EncounterResult.Victory) { AfterCombatAction(); return; }
+            run.RefreshCombatRewards();
             SyncHandVisuals();
             float step = Mathf.Min(168f, 830f / Mathf.Max(1, handVisuals.Count));
             float blend = 1f - Mathf.Exp(-14f * Time.unscaledDeltaTime);
@@ -147,8 +150,8 @@ namespace Arathos.Prototype
             Label(new Rect(42, 68, 165, 28), "ENERGY", 18, Color.white);
             Label(new Rect(42, 96, 165, 40), $"{encounter.Energy} / 3", 30, new Color(0.94f, 0.77f, 0.39f));
             Label(new Rect(42, 148, 165, 26), "HEALTH", 18, Color.white);
-            Bar(new Rect(42, 178, 165, 17), encounter.PlayerHealth, Encounter.PlayerMaxHealth, new Color(0.25f, 0.78f, 0.55f));
-            Label(new Rect(42, 198, 170, 24), $"{encounter.PlayerHealth}/{Encounter.PlayerMaxHealth}   Block {encounter.PlayerBlock}", 15, Color.white);
+            Bar(new Rect(42, 178, 165, 17), encounter.PlayerHealth, encounter.Player.MaxHealth, new Color(0.25f, 0.78f, 0.55f));
+            Label(new Rect(42, 198, 170, 24), $"{encounter.PlayerHealth}/{encounter.Player.MaxHealth}   Block {encounter.PlayerBlock}", 15, Color.white);
             Label(new Rect(42, 226, 178, 30), Statuses(encounter.Player), 12, Color.white);
 
             DrawEnemies();
@@ -156,6 +159,16 @@ namespace Arathos.Prototype
             GUI.enabled = openPile == null;
             if (GUI.Button(new Rect(971, 55, 205, 65), $"DRAW PILE  {encounter.DrawCount}")) { openPile = "Draw pile"; pileScroll = Vector2.zero; }
             if (GUI.Button(new Rect(971, 130, 205, 65), $"DISCARD PILE  {encounter.DiscardCount}")) { openPile = "Discard pile"; pileScroll = Vector2.zero; }
+            Label(new Rect(971, 205, 200, 22), "CONSUMABLES", 14, Color.white);
+            for (int i = 0; i < PrototypeRun.ConsumableSlotCount; i++)
+            {
+                var item = run.ConsumableAt(i);
+                GUI.enabled = openPile == null && encounter.Result == EncounterResult.Ongoing && item != null;
+                if (GUI.Button(new Rect(971 + i * 69, 232, 65, 50), new GUIContent(item == null ? "Empty" : item.Name, item == null ? "" : ItemInfo(item))))
+                    if (run.UseConsumable(i)) { AfterCombatAction(); break; }
+            }
+            GUI.enabled = true;
+            if (!string.IsNullOrEmpty(GUI.tooltip)) Label(new Rect(970, 286, 225, 85), GUI.tooltip, 12, Color.white);
 
             Box(new Rect(240, 418, 720, 42), new Color(0.04f, 0.07f, 0.11f, 0.88f));
             Label(new Rect(255, 426, 700, 28), encounter.Message, 17, Color.white);
@@ -353,7 +366,7 @@ namespace Arathos.Prototype
             if (openPile == "Inventory") { DrawInventory(); DrawSaveError(); return; }
             Box(new Rect(50, 30, 1100, 640), new Color(0.12f, 0.17f, 0.22f));
             Label(new Rect(75, 43, 220, 32), "CITY MAP", 25, Color.white);
-            Label(new Rect(310, 48, 400, 25), $"Health {run.PlayerHealth}/{Encounter.PlayerMaxHealth}   |   Money {run.Money}", 18, Color.white);
+            Label(new Rect(310, 48, 400, 25), $"Health {run.PlayerHealth}/{run.PlayerMaxHealth}   |   Money {run.Money}", 18, Color.white);
             GUI.enabled = openPile == null;
             if (GUI.Button(new Rect(750, 43, 165, 40), $"DECK  {run.Deck.Count}")) { openPile = "Run deck"; pileScroll = Vector2.zero; }
             if (GUI.Button(new Rect(930, 43, 170, 40), "INVENTORY")) openPile = "Inventory";
@@ -422,18 +435,47 @@ namespace Arathos.Prototype
             for (int i = 0; i < rows * 4; i++)
             {
                 string text = i < run.Inventory.Count ? run.Inventory[i].Name : "";
-                if (GUI.Button(new Rect((i % 4) * 120, (i / 4) * 90, 110, 80), text) && i < run.Inventory.Count)
-                { if (run.Equip(i)) SaveCheckpoint(); break; }
+                if (i < run.Inventory.Count && GUI.Button(new Rect((i % 4) * 120, (i / 4) * 90, 110, 80), new GUIContent(text, ItemInfo(run.Inventory[i]))))
+                {
+                    var item = run.Inventory[i];
+                    bool changed = item.Definition != null && item.Definition.Kind == ItemKind.Consumable
+                        ? run.AssignConsumable(i, selectedConsumableSlot) : run.Equip(i);
+                    if (changed) SaveCheckpoint();
+                    break;
+                }
             }
             GUI.EndScrollView();
-            Label(new Rect(65, 470, 450, 25), "RELICS", 16, Color.white);
-            Label(new Rect(65, 500, 500, 80), run.Relics.Count == 0 ? "No relics yet." : string.Join(", ", run.Relics), 14, Color.white);
+            Label(new Rect(65, 405, 500, 25), "CONSUMABLES - select slot, then a bag item", 14, Color.white);
+            for (int i = 0; i < PrototypeRun.ConsumableSlotCount; i++)
+            {
+                var active = run.ConsumableAt(i);
+                if (GUI.Button(new Rect(65 + i * 165, 435, 125, 45), new GUIContent((selectedConsumableSlot == i ? "> " : "") + (active == null ? "Empty" : active.Name), active == null ? "" : ItemInfo(active)))) selectedConsumableSlot = i;
+                if (GUI.Button(new Rect(190 + i * 165, 435, 30, 45), "X") && run.RemoveConsumable(i)) SaveCheckpoint();
+            }
+            Label(new Rect(65, 490, 500, 50), GUI.tooltip, 14, Color.white);
+            Label(new Rect(65, 555, 450, 25), "RELICS", 16, Color.white);
+            Label(new Rect(65, 585, 500, 80), run.Relics.Count == 0 ? "No relics yet." : string.Join(", ", run.Relics), 14, Color.white);
         }
 
         private void Slot(EquipmentSlot slot, Rect rect)
         {
             var item = run.Equipped(slot);
-            if (GUI.Button(rect, $"{slot}\n{(item == null ? "Empty" : item.Name)}") && item != null && run.Unequip(slot)) SaveCheckpoint();
+            if (GUI.Button(rect, new GUIContent($"{slot}\n{(item == null ? "Empty" : item.Name)}", item == null ? "" : ItemInfo(item))) && item != null && run.Unequip(slot)) SaveCheckpoint();
+        }
+
+        private static string ItemInfo(EquipmentItem item)
+        {
+            if (item.Definition == null) return item.Name + " (placeholder)";
+            var definition = item.Definition;
+            if (definition.Kind == ItemKind.Consumable)
+            {
+                string use = definition.Description;
+                foreach (var effect in definition.UseEffects) use += "  |  Use: " + effect.Type + " " + effect.Amount + " (" + effect.Target + ")";
+                return use;
+            }
+            string text = definition.Description + "  Max HP +" + definition.MaxHealthBonus;
+            foreach (var effect in definition.CombatStartEffects) text += "  |  Start: " + effect.Type + " " + effect.Amount + " (" + effect.Target + ")";
+            return text;
         }
 
         private void Road(Vector2 from, Vector2 to)

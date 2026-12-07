@@ -77,12 +77,12 @@ namespace Arathos.Prototype
         public EncounterResult Result { get; private set; }
         public string Message { get; private set; }
 
-        public Encounter(int seed, IEnumerable<CardDefinition> deck, int health, string enemyName = "Kaiju", int enemyMaxHealth = 55, IReadOnlyList<EnemySpawn> spawns = null)
+        public Encounter(int seed, IEnumerable<CardDefinition> deck, int health, string enemyName = "Kaiju", int enemyMaxHealth = 55, IReadOnlyList<EnemySpawn> spawns = null, int playerMaxHealth = PlayerMaxHealth, IEnumerable<ItemEffectEntry> itemEffects = null)
         {
             if (deck == null) throw new ArgumentNullException(nameof(deck));
-            if (health < 1 || health > PlayerMaxHealth) throw new ArgumentOutOfRangeException(nameof(health));
+            if (health < 1 || health > playerMaxHealth) throw new ArgumentOutOfRangeException(nameof(health));
             random = new Random(seed);
-            Player = new Combatant("Hero", PlayerMaxHealth) { Health = health };
+            Player = new Combatant("Hero", playerMaxHealth) { Health = health };
             handView = hand.AsReadOnly(); drawView = playerDraw.AsReadOnly(); discardView = playerDiscard.AsReadOnly();
             enemyView = enemies.AsReadOnly();
             playerDraw.AddRange(deck);
@@ -108,6 +108,18 @@ namespace Arathos.Prototype
                 }
             }
             Shuffle(playerDraw); StartTurn();
+            if (itemEffects != null) foreach (var effect in itemEffects)
+            {
+                if (effect == null) throw new ArgumentException("Missing item effect.");
+                if (effect.Target == ItemEffectTarget.Player) ApplyEffect(effect.Type, effect.Amount, Player, Player);
+                else if (effect.Target == ItemEffectTarget.AllEnemies)
+                {
+                    if (effect.Type == CardEffect.Draw || effect.Type == CardEffect.Energy) throw new ArgumentException("Enemy item effects cannot draw or gain energy.");
+                    foreach (var enemy in enemies) if (enemy.Alive) ApplyEffect(effect.Type, effect.Amount, enemy, Player);
+                }
+                else throw new ArgumentException("Invalid item effect target.");
+            }
+            UpdateResult();
             Message = "The kaiju approaches. Play cards, then end your turn.";
         }
 
@@ -163,13 +175,35 @@ namespace Arathos.Prototype
             return true;
         }
 
+        public bool UseConsumable(ItemDefinition item)
+        {
+            if (Result != EncounterResult.Ongoing || item == null || item.Kind != ItemKind.Consumable || item.UseEffects.Count == 0) return false;
+            foreach (var effect in item.UseEffects)
+                if (effect == null || !Enum.IsDefined(typeof(CardEffect), effect.Type) || !Enum.IsDefined(typeof(ItemEffectTarget), effect.Target) || effect.Amount < 0 ||
+                    (effect.Target == ItemEffectTarget.AllEnemies && (effect.Type == CardEffect.Draw || effect.Type == CardEffect.Energy)))
+                    return false;
+            foreach (var effect in item.UseEffects)
+            {
+                if (effect.Target == ItemEffectTarget.Player) ApplyEffect(effect.Type, effect.Amount, Player, Player);
+                else foreach (var enemy in enemies) if (enemy.Alive) ApplyEffect(effect.Type, effect.Amount, enemy, Player);
+            }
+            Message = "Used " + item.DisplayName + ".";
+            UpdateResult();
+            return true;
+        }
+
         private static bool TargetsEnemy(CardEffect type) => type == CardEffect.Damage || type == CardEffect.Weakness || type == CardEffect.Vulnerable || type == CardEffect.Poison || type == CardEffect.Doom || type == CardEffect.StrengthDown || type == CardEffect.DexterityDown;
         private void Apply(CardEffectEntry effect, Combatant target, Combatant source)
         {
-            int amount = Math.Max(0, effect.Amount);
-            bool debuff = effect.Type == CardEffect.Weakness || effect.Type == CardEffect.Vulnerable || effect.Type == CardEffect.Frail || effect.Type == CardEffect.Poison || effect.Type == CardEffect.Doom || effect.Type == CardEffect.StrengthDown || effect.Type == CardEffect.DexterityDown;
+            ApplyEffect(effect.Type, effect.Amount, target, source);
+        }
+
+        private void ApplyEffect(CardEffect type, int value, Combatant target, Combatant source)
+        {
+            int amount = Math.Max(0, value);
+            bool debuff = type == CardEffect.Weakness || type == CardEffect.Vulnerable || type == CardEffect.Frail || type == CardEffect.Poison || type == CardEffect.Doom || type == CardEffect.StrengthDown || type == CardEffect.DexterityDown;
             if (debuff && amount > 0 && target.Artifact > 0) { target.Artifact--; return; }
-            switch (effect.Type)
+            switch (type)
             {
                 case CardEffect.Damage: DealAttack(source, target, amount); break;
                 case CardEffect.Block: target.Block += BlockAmount(target, amount); break;

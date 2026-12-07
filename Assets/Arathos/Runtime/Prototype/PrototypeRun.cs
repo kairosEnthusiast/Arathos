@@ -11,6 +11,8 @@ namespace Arathos.Prototype
     {
         public string Name { get; }
         public EquipmentSlot Slot { get; }
+        public ItemDefinition Definition { get; }
+        public EquipmentItem(ItemDefinition definition) { Definition = definition ?? throw new ArgumentNullException(nameof(definition)); Name = definition.DisplayName; Slot = definition.Slot; }
         public EquipmentItem(string name, EquipmentSlot slot) { Name = name; Slot = slot; }
     }
 
@@ -29,6 +31,9 @@ namespace Arathos.Prototype
         private readonly BiomeDefinition[] routeBiomes;
         private readonly List<EquipmentItem> inventory = new List<EquipmentItem>();
         private readonly Dictionary<EquipmentSlot, EquipmentItem> equipment = new Dictionary<EquipmentSlot, EquipmentItem>();
+        public const int ConsumableSlotCount = 3;
+        private readonly EquipmentItem[] consumables = new EquipmentItem[ConsumableSlotCount];
+        private readonly EquipmentItem[] battleStartConsumables = new EquipmentItem[ConsumableSlotCount];
         private readonly HashSet<Combatant> rewardedEnemies = new HashSet<Combatant>();
         private readonly List<EnemyRewardPool> defeatedRewardPools = new List<EnemyRewardPool>();
         private readonly List<string> relics = new List<string>();
@@ -44,13 +49,14 @@ namespace Arathos.Prototype
         public Encounter Encounter { get; private set; }
         public RunScreen Screen { get; private set; } = RunScreen.Map;
         public int PlayerHealth => Screen == RunScreen.Combat && Encounter != null ? Encounter.PlayerHealth : storedHealth;
+        public int PlayerMaxHealth { get { int total = Arathos.Prototype.Encounter.PlayerMaxHealth; foreach (var item in equipment.Values) if (item.Definition != null) total = checked(total + item.Definition.MaxHealthBonus); return total; } }
         public int Money { get; private set; }
         public int LastRewardMoney { get; private set; }
         public int MapRow { get; private set; } = -1;
         public int MapColumn { get; private set; } = -1;
         public BiomeDefinition CurrentBiome { get; private set; }
 
-        public PrototypeRun(int seed, IEnumerable<CardDefinition> cards, BiomeDefinition[] routeBiomes = null, IEnumerable<EncounterDefinition> encounters = null, bool allowEmptyStarter = false)
+        public PrototypeRun(int seed, IEnumerable<CardDefinition> cards, BiomeDefinition[] routeBiomes = null, IEnumerable<EncounterDefinition> encounters = null, bool allowEmptyStarter = false, IEnumerable<ItemDefinition> itemDefinitions = null)
         {
             random = new Random(seed);
             runSeed = seed;
@@ -68,6 +74,7 @@ namespace Arathos.Prototype
                 throw new ArgumentException("Card catalog needs at least one starting card.", nameof(cards));
             inventory.Add(new EquipmentItem("Training Mask", EquipmentSlot.Head));
             inventory.Add(new EquipmentItem("Training Jacket", EquipmentSlot.Body));
+            if (itemDefinitions != null) foreach (var item in itemDefinitions) { if (item == null) throw new ArgumentException("Missing item definition."); for (int i = 0; i < item.StartingCopies; i++) inventory.Add(new EquipmentItem(item)); }
         }
 
         public bool CollectVictory()
@@ -173,6 +180,7 @@ namespace Arathos.Prototype
             int health = PlayerHealth;
             battleStartHealth = health;
             battleStartMoney = Money;
+            Array.Copy(consumables, battleStartConsumables, ConsumableSlotCount);
             rewardedEnemies.Clear(); defeatedRewardPools.Clear(); usesDefinedRewardPools = false; LastRewardMoney = 0;
             CurrentBiome = BiomeFor(row, column);
             MapRow = row;
@@ -191,12 +199,49 @@ namespace Arathos.Prototype
             }
             else selectedEncounter = null;
             encounterSeed = NextSeed();
-            Encounter = new Encounter(encounterSeed, deck, health, enemyName, enemyHealth, spawns);
+            Encounter = CreateEncounter(encounterSeed, health, enemyName, enemyHealth, spawns);
             Screen = RunScreen.Combat;
             return true;
         }
 
+        private Encounter CreateEncounter(int seed, int health, string enemyName, int enemyHealth, IReadOnlyList<EnemySpawn> spawns)
+        {
+            var effects = new List<ItemEffectEntry>();
+            foreach (EquipmentSlot slot in Enum.GetValues(typeof(EquipmentSlot)))
+                if (equipment.TryGetValue(slot, out var item) && item.Definition != null) effects.AddRange(item.Definition.CombatStartEffects);
+            return new Encounter(seed, deck, health, enemyName, enemyHealth, spawns, PlayerMaxHealth, effects);
+        }
+
         public EquipmentItem Equipped(EquipmentSlot slot) => equipment.TryGetValue(slot, out var item) ? item : null;
+
+        public EquipmentItem ConsumableAt(int slot) => slot >= 0 && slot < ConsumableSlotCount ? consumables[slot] : null;
+
+        public bool AssignConsumable(int inventoryIndex, int slot)
+        {
+            if (Screen != RunScreen.Map || slot < 0 || slot >= ConsumableSlotCount || inventoryIndex < 0 || inventoryIndex >= inventory.Count) return false;
+            var item = inventory[inventoryIndex];
+            if (item.Definition == null || item.Definition.Kind != ItemKind.Consumable) return false;
+            inventory.RemoveAt(inventoryIndex);
+            if (consumables[slot] != null) inventory.Add(consumables[slot]);
+            consumables[slot] = item;
+            return true;
+        }
+
+        public bool RemoveConsumable(int slot)
+        {
+            if (Screen != RunScreen.Map || slot < 0 || slot >= ConsumableSlotCount || consumables[slot] == null) return false;
+            inventory.Add(consumables[slot]);
+            consumables[slot] = null;
+            return true;
+        }
+
+        public bool UseConsumable(int slot)
+        {
+            if (Screen != RunScreen.Combat || Encounter == null || slot < 0 || slot >= ConsumableSlotCount || consumables[slot] == null) return false;
+            if (!Encounter.UseConsumable(consumables[slot].Definition)) return false;
+            consumables[slot] = null;
+            return true;
+        }
 
         private int NextChoice(int maximum) { int value = random.Next(maximum); randomBounds.Add(maximum); return value; }
         private int NextSeed() { int value = random.Next(); randomBounds.Add(0); return value; }
@@ -204,18 +249,23 @@ namespace Arathos.Prototype
         public bool Equip(int index)
         {
             if (Screen != RunScreen.Map || index < 0 || index >= inventory.Count) return false;
+            if (inventory[index].Definition != null && inventory[index].Definition.Kind != ItemKind.Equipment) return false;
+            int oldMax = PlayerMaxHealth;
             var item = inventory[index];
             inventory.RemoveAt(index);
             if (equipment.TryGetValue(item.Slot, out var previous)) inventory.Add(previous);
             equipment[item.Slot] = item;
+            storedHealth = Math.Max(1, Math.Min(PlayerMaxHealth, storedHealth + PlayerMaxHealth - oldMax));
             return true;
         }
 
         public bool Unequip(EquipmentSlot slot)
         {
             if (Screen != RunScreen.Map || !equipment.TryGetValue(slot, out var item)) return false;
+            int oldMax = PlayerMaxHealth;
             equipment.Remove(slot);
             inventory.Add(item);
+            storedHealth = Math.Max(1, Math.Min(PlayerMaxHealth, storedHealth + PlayerMaxHealth - oldMax));
             return true;
         }
     }

@@ -2,6 +2,7 @@ using System;
 using System.Collections.Generic;
 using System.IO;
 using Arathos.Cards;
+using UnityEngine;
 
 namespace Arathos.Prototype
 {
@@ -16,6 +17,7 @@ namespace Arathos.Prototype
         public RunSaveData CaptureSave()
         {
             BuildCardIndex(catalog);
+            var itemIndex = BuildItemIndex(Resources.LoadAll<ItemDefinition>("PrototypeItems"));
             var data = new RunSaveData
             {
                 seed = runSeed,
@@ -41,8 +43,11 @@ namespace Arathos.Prototype
             }
             foreach (var card in deck) data.deck.Add(card.PersistentId);
             data.randomBounds.AddRange(randomBounds);
-            foreach (var item in inventory) data.items.Add(new SavedEquipmentItem { name = item.Name, slot = item.Slot });
-            foreach (var pair in equipment) data.items.Add(new SavedEquipmentItem { name = pair.Value.Name, slot = pair.Key, equipped = true });
+            foreach (var item in inventory) data.items.Add(SaveItem(item, false, itemIndex));
+            foreach (var pair in equipment) data.items.Add(SaveItem(pair.Value, true, itemIndex));
+            var savedConsumables = Screen == RunScreen.Combat ? battleStartConsumables : consumables;
+            foreach (var item in savedConsumables)
+                data.activeConsumables.Add(item == null ? "" : SaveItem(item, false, itemIndex).id);
             data.relics.AddRange(relics);
             if (Screen == RunScreen.Reward)
                 for (int i = 0; i < buckets.Count; i++)
@@ -56,8 +61,8 @@ namespace Arathos.Prototype
 
         public static PrototypeRun Restore(RunSaveData data, IEnumerable<CardDefinition> cards, BiomeDefinition[] routeBiomes, IEnumerable<EncounterDefinition> encounterDefinitions)
         {
-            if (data == null || data.version != 1) throw new InvalidDataException("Save version is missing or unsupported.");
-            if (!Enum.IsDefined(typeof(RunScreen), data.screen) || data.health < 1 || data.health > Arathos.Prototype.Encounter.PlayerMaxHealth || data.money < 0 || data.rewardMoney < 0 || data.rewardMoney > data.money || data.mapRow < -1 || data.mapRow > 2 || data.mapColumn < -1 || data.mapColumn > 3)
+            if (data == null || (data.version != 1 && data.version != 2 && data.version != 3)) throw new InvalidDataException("Save version is missing or unsupported.");
+            if (!Enum.IsDefined(typeof(RunScreen), data.screen) || data.health < 1 || data.money < 0 || data.rewardMoney < 0 || data.rewardMoney > data.money || data.mapRow < -1 || data.mapRow > 2 || data.mapColumn < -1 || data.mapColumn > 3)
                 throw new InvalidDataException("Save contains invalid run values.");
             if ((data.mapRow == -1 && data.mapColumn != -1) || (data.mapRow >= 0 && data.mapColumn < 0) || (data.mapRow == 2 && data.mapColumn > 1) || ((data.screen == RunScreen.Combat || data.screen == RunScreen.Reward) && data.mapRow < 0) || (data.screen == RunScreen.Map && data.mapRow == 2) || (data.screen == RunScreen.Complete && data.mapRow != 2))
                 throw new InvalidDataException("Save contains an invalid location.");
@@ -65,6 +70,7 @@ namespace Arathos.Prototype
                 throw new InvalidDataException("Save is missing run data.");
             var cardList = new List<CardDefinition>(cards);
             var index = BuildCardIndex(cardList);
+            var itemIndex = BuildItemIndex(Resources.LoadAll<ItemDefinition>("PrototypeItems"));
             var run = new PrototypeRun(data.seed, cardList, routeBiomes, encounterDefinitions, allowEmptyStarter: true);
             foreach (int bound in data.randomBounds)
             {
@@ -77,14 +83,35 @@ namespace Arathos.Prototype
             foreach (var item in data.items)
             {
                 if (item == null || string.IsNullOrWhiteSpace(item.name) || !Enum.IsDefined(typeof(EquipmentSlot), item.slot)) throw new InvalidDataException("Save contains an invalid item.");
-                var restored = new EquipmentItem(item.name, item.slot);
+                EquipmentItem restored;
+                if (data.version >= 2 && !string.IsNullOrEmpty(item.id))
+                {
+                    if (!itemIndex.TryGetValue(item.id, out var definition)) throw new InvalidDataException("An item referenced by the save is missing.");
+                    if (definition.Slot != item.slot) throw new InvalidDataException("A saved item's slot has changed.");
+                    restored = new EquipmentItem(definition);
+                }
+                else restored = new EquipmentItem(item.name, item.slot);
                 if (item.equipped)
                 {
+                    if (restored.Definition != null && restored.Definition.Kind != ItemKind.Equipment) throw new InvalidDataException("A consumable cannot occupy an equipment slot.");
                     if (run.equipment.ContainsKey(item.slot)) throw new InvalidDataException("Save contains duplicate equipment slots.");
                     run.equipment.Add(item.slot, restored);
                 }
                 else run.inventory.Add(restored);
             }
+            if (data.version >= 3)
+            {
+                if (data.activeConsumables == null || data.activeConsumables.Count != ConsumableSlotCount) throw new InvalidDataException("Save contains invalid consumable slots.");
+                for (int i = 0; i < ConsumableSlotCount; i++)
+                {
+                    var id = data.activeConsumables[i];
+                    if (id == null) throw new InvalidDataException("Save contains an invalid consumable ID.");
+                    if (id.Length == 0) continue;
+                    if (!itemIndex.TryGetValue(id, out var definition) || definition.Kind != ItemKind.Consumable) throw new InvalidDataException("A saved consumable is missing or invalid.");
+                    run.consumables[i] = new EquipmentItem(definition);
+                }
+            }
+            if (data.health > run.PlayerMaxHealth) throw new InvalidDataException("Saved health exceeds maximum health.");
             foreach (string id in data.relics) { if (string.IsNullOrWhiteSpace(id)) throw new InvalidDataException("Save contains an invalid relic ID."); run.relics.Add(id); }
             if (data.screen != RunScreen.Reward && data.buckets.Count != 0) throw new InvalidDataException("Save contains unexpected rewards.");
             foreach (var bucket in data.buckets)
@@ -102,6 +129,7 @@ namespace Arathos.Prototype
             if (data.screen == RunScreen.Combat)
             {
                 run.battleStartHealth = data.health; run.battleStartMoney = data.money;
+                Array.Copy(run.consumables, run.battleStartConsumables, ConsumableSlotCount);
                 string enemyName = data.legacyEnemyName;
                 int enemyHealth = data.legacyEnemyHealth;
                 IReadOnlyList<EnemySpawn> spawns = null;
@@ -118,9 +146,28 @@ namespace Arathos.Prototype
                     enemyName = run.selectedEncounter.EnemyName; enemyHealth = run.selectedEncounter.EnemyHealth; spawns = run.selectedEncounter.Enemies;
                 }
                 if (string.IsNullOrEmpty(enemyName) || enemyHealth < 1) throw new InvalidDataException("Saved encounter data is incomplete.");
-                run.Encounter = new Encounter(data.encounterSeed, run.deck, data.health, enemyName, enemyHealth, spawns);
+                run.Encounter = run.CreateEncounter(data.encounterSeed, data.health, enemyName, enemyHealth, spawns);
             }
             return run;
+        }
+
+        private static SavedEquipmentItem SaveItem(EquipmentItem item, bool equipped, Dictionary<string, ItemDefinition> index)
+        {
+            if (item.Definition != null && (string.IsNullOrEmpty(item.Definition.PersistentId) || !index.TryGetValue(item.Definition.PersistentId, out var found) || found != item.Definition))
+                throw new InvalidDataException("An item is missing from the prototype item catalog or has an invalid ID.");
+            return new SavedEquipmentItem { id = item.Definition != null ? item.Definition.PersistentId : null, name = item.Name, slot = item.Slot, equipped = equipped };
+        }
+
+        private static Dictionary<string, ItemDefinition> BuildItemIndex(IEnumerable<ItemDefinition> definitions)
+        {
+            var index = new Dictionary<string, ItemDefinition>();
+            foreach (var item in definitions)
+            {
+                if (item == null || string.IsNullOrWhiteSpace(item.PersistentId) || index.ContainsKey(item.PersistentId))
+                    throw new InvalidDataException("Item IDs are missing or duplicated. Create a new item rather than duplicating an asset.");
+                index.Add(item.PersistentId, item);
+            }
+            return index;
         }
 
         private static Dictionary<string, CardDefinition> BuildCardIndex(IEnumerable<CardDefinition> cards)

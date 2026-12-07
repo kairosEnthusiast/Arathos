@@ -15,11 +15,11 @@ Modern superhero world with some 1990s character, facing kaiju. First-person fra
 - [~] Encounter rewards: each enemy pays fixed money and has weighted rarity card pools. The prototype offers three random three-card buckets with a simple deck-composition bias. Hand-authored buckets, finalized build profiling and item/relic rewards remain.
 - [~] City map: starts at one point with four separate routes, two on each side, leading to a west or east boss. Sides use biome assets; encounters and card rewards filter by biome. Run health, deck and an equipment inventory are available on the map. Route art, content and full city design remain.
 - [ ] Illustrated city sections in layered artwork, with hover scaling, encounter/location information, route markers, a legend and keyword-information icons or tooltips.
-- [~] Inventory: a dedicated map screen shows money, a placeholder paper doll, bag and relic list. Two sample items can be equipped or removed and are saved; real items and stats remain.
+- [~] Inventory: a map screen shows money, a paper doll, bag, three active consumable slots and relic list. Authored equipment supports max HP and combat-start effects; active consumables can be used in combat and are saved by ID. Acquisition, targeted consumables, linked cards, set bonuses, event triggers and final presentation remain.
 - [~] Artifacts: a reserved top-of-screen bar exists; acquiring artifacts and their effects remain. Shops, events, bosses and stage bosses remain.
 - [~] First-person encounter layout: centered enemy sprite space, background slot, enemy health above, player energy and health at left, draw and discard at right, cards below. Optional enemy idle frames can loop. Background art, player arms, action animations and final UI remain.
 - [~] Card presentation: placeholder cards travel from the draw-pile area into the hand and ease into position; drag to rearrange or click to play. Production UI, polish, drag-to-target and full animation feedback remain.
-- [~] Run saving: one versioned local slot covers map, encounter-entry and reward checkpoints, with a previous-save backup. Full battle state, real item/relic systems, future-state migrations, progression, balancing and polish remain.
+- [~] Run saving: one versioned local slot covers map, encounter-entry and reward checkpoints, with a previous-save backup. Full battle state, advanced item/relic systems, future-state migrations, progression, balancing and polish remain.
 
 ## Current boundary
 
