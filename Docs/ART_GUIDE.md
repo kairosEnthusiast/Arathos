@@ -15,9 +15,15 @@ These are starting targets for a PC game, not locked production requirements. Co
 | --- | --- | --- |
 | Encounter background | 2560 x 1440 PNG, with layered source | Landscape 16:9; keep important details away from edges. The present prototype crops this into a wider 1200 x 470 area, so preview the crop before finalizing. |
 | Kaiju sprite | Transparent canvas around 1024 x 1024, or a taller canvas if needed | Choose dimensions for the silhouette and expected on-screen size. Keep the same canvas and character alignment across each animation; no need to force a square. |
+| Kaiju animation frames | Same canvas as the kaiju, e.g. 1024 x 1024 per frame | Numbered transparent PNGs with stable alignment and padding for the largest pose. |
 | Card illustration | 768 x 512 PNG | Illustrative area only, landscape 3:2 as an initial target; final card frame and crop are not yet designed. |
-| Item/artifact icons | 256 x 256 transparent PNG | Strong, readable silhouette; check at actual in-game display size. |
-| Player arms | Separate transparent layered assets | Agree on the camera framing and screen position before drawing; leave room for movement beyond the screen edges. |
+| Item and artifact icons | 256 x 256 per icon | Transparent PNG. Strong, readable silhouette; check at actual in-game display size. |
+| Encounter, keyword and legend icons | 256 x 256 per icon | Transparent PNGs with a consistent style; verify readability at actual on-screen size. |
+| Player arms | Size not fixed | Separate transparent layered assets. Agree on camera framing and screen position first; leave room for movement beyond the screen edges. |
+| City map master | 2560 x 1440 as an initial mockup | Layered source. Keep selectable areas, paths and labels separate. |
+| Selectable city sections | Match map master canvas and alignment | Separate transparent PNGs with padding for hover enlargement. |
+| Map routes, highlights, fog and markers | Match map master, or 256 x 256 for standalone icons | Separate layers or transparent PNGs so Unity can change them independently. |
+| Card frames and other UI | Size not fixed | Separate layered elements; final dimensions depend on the interface design. |
 
 These dimensions are art handoff suggestions, not Unity limits or guaranteed final in-game dimensions. Avoid scaling a small export upward as a substitute for source detail. Do not batch-produce before testing at the intended size.
 

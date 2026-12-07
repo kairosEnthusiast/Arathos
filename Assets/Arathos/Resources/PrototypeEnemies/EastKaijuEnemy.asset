@@ -1,0 +1,64 @@
+%YAML 1.1
+%TAG !u! tag:unity3d.com,2011:
+--- !u!114 &11400000
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 0}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: e8b82dc028a04467ae9f64cc80c9c03a, type: 3}
+  m_Name: EastKaijuEnemy
+  m_EditorClassIdentifier: 
+  displayName: East Kaiju
+  maxHealth: 35
+  energyPerTurn: 3
+  cardsPerTurn: 3
+  biomes:
+  - {fileID: 11400000, guid: 5f2a5bc14c7f49faa75cdd439bd7d99e, type: 2}
+  artwork: {fileID: 0}
+  cardPool:
+  - card: {fileID: 11400000, guid: 464a893898244b82babc4a0c642ca2f2, type: 2}
+    copies: 3
+  - card: {fileID: 11400000, guid: 5e4a81915236432884e1f8fd3e9933bc, type: 2}
+    copies: 2
+  - card: {fileID: 11400000, guid: 87bbbdb2101b4d9ba78a99eb84db3ffa, type: 2}
+    copies: 1
+  moveset:
+  - card: {fileID: 11400000, guid: 464a893898244b82babc4a0c642ca2f2, type: 2}
+    condition: 0
+    threshold: 0
+    priority: 3
+    cooldownTurns: 0
+    maxConsecutiveUses: 0
+    oncePerCombat: 0
+  - card: {fileID: 11400000, guid: 5e4a81915236432884e1f8fd3e9933bc, type: 2}
+    condition: 0
+    threshold: 0
+    priority: 1
+    cooldownTurns: 0
+    maxConsecutiveUses: 0
+    oncePerCombat: 0
+  - card: {fileID: 11400000, guid: 5e4a81915236432884e1f8fd3e9933bc, type: 2}
+    condition: 1
+    threshold: 50
+    priority: 12
+    cooldownTurns: 0
+    maxConsecutiveUses: 0
+    oncePerCombat: 0
+  - card: {fileID: 11400000, guid: 5e4a81915236432884e1f8fd3e9933bc, type: 2}
+    condition: 4
+    threshold: 2
+    priority: 15
+    cooldownTurns: 0
+    maxConsecutiveUses: 0
+    oncePerCombat: 0
+  - card: {fileID: 11400000, guid: 87bbbdb2101b4d9ba78a99eb84db3ffa, type: 2}
+    condition: 0
+    threshold: 0
+    priority: 5
+    cooldownTurns: 1
+    maxConsecutiveUses: 1
+    oncePerCombat: 0

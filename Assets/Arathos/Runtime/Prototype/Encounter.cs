@@ -25,8 +25,18 @@ namespace Arathos.Prototype
         public int Regen { get; internal set; }
         public int Doom { get; internal set; }
         public Move Intent { get; internal set; }
+        public EnemyDefinition Definition { get; internal set; }
+        public IReadOnlyList<CardDefinition> PlannedCards => Planned.AsReadOnly();
+        public int PlannedEnergy { get; internal set; }
         internal readonly List<Move> Draw = new List<Move>();
         internal readonly List<Move> Discard = new List<Move>();
+        internal readonly List<CardDefinition> CardDraw = new List<CardDefinition>();
+        internal readonly List<CardDefinition> CardDiscard = new List<CardDefinition>();
+        internal readonly List<CardDefinition> CardHand = new List<CardDefinition>();
+        internal readonly List<CardDefinition> Planned = new List<CardDefinition>();
+        internal readonly Dictionary<CardDefinition, int> LastUsedTurn = new Dictionary<CardDefinition, int>();
+        internal CardDefinition PreviousCard;
+        internal int ConsecutiveUses;
         public bool Alive => Health > 0;
         public Combatant(string name, int health)
         {
@@ -44,6 +54,9 @@ namespace Arathos.Prototype
         private readonly List<Combatant> enemies = new List<Combatant>();
         private readonly IReadOnlyList<CardDefinition> handView, drawView, discardView;
         private readonly IReadOnlyList<Combatant> enemyView;
+        private int turn = 1;
+        private int playerAttacksThisTurn;
+        private int playerAttacksLastTurn;
         public const int PlayerMaxHealth = 50;
         public Combatant Player { get; }
         public IReadOnlyList<Combatant> Enemies => enemyView;
@@ -75,11 +88,24 @@ namespace Arathos.Prototype
             playerDraw.AddRange(deck);
             if (playerDraw.Count == 0 || playerDraw.Exists(card => card == null)) throw new ArgumentException("The player deck must contain valid cards.", nameof(deck));
             if (spawns == null || spawns.Count == 0) enemies.Add(new Combatant(enemyName, enemyMaxHealth));
-            else foreach (var spawn in spawns) { if (spawn == null) throw new ArgumentException("Missing enemy spawn.", nameof(spawns)); enemies.Add(new Combatant(spawn.Name, spawn.Health)); }
+            else foreach (var spawn in spawns) { if (spawn == null) throw new ArgumentException("Missing enemy spawn.", nameof(spawns)); enemies.Add(new Combatant(spawn.Name, spawn.Health) { Definition = spawn.Enemy }); }
             foreach (var enemy in enemies)
             {
-                enemy.Draw.AddRange(new[] { Move.Strike, Move.Strike, Move.HeavyStrike, Move.Guard });
-                Shuffle(enemy.Draw); ChooseEnemyIntent(enemy);
+                if (enemy.Definition != null)
+                {
+                    foreach (var entry in enemy.Definition.CardPool)
+                    {
+                        if (entry == null || entry.Card == null || entry.Copies < 1) throw new ArgumentException("Enemy card pool contains an invalid entry.", nameof(spawns));
+                        for (int i = 0; i < entry.Copies; i++) enemy.CardDraw.Add(entry.Card);
+                    }
+                    if (enemy.CardDraw.Count == 0) throw new ArgumentException("Enemy card pool cannot be empty.", nameof(spawns));
+                    Shuffle(enemy.CardDraw); PlanEnemyTurn(enemy);
+                }
+                else
+                {
+                    enemy.Draw.AddRange(new[] { Move.Strike, Move.Strike, Move.HeavyStrike, Move.Guard });
+                    Shuffle(enemy.Draw); ChooseEnemyIntent(enemy);
+                }
             }
             Shuffle(playerDraw); StartTurn();
             Message = "The kaiju approaches. Play cards, then end your turn.";
@@ -105,36 +131,47 @@ namespace Arathos.Prototype
             }
             if (needsEnemy && (targetIndex < 0 || targetIndex >= enemies.Count || !enemies[targetIndex].Alive)) { Message = "Select a living enemy."; return false; }
             Energy -= card.Cost; hand.RemoveAt(index); playerDiscard.Add(card);
+            foreach (var effect in card.Effects) if (effect.Type == CardEffect.Damage) { playerAttacksThisTurn++; break; }
             foreach (var effect in card.Effects)
             {
                 var target = effect.Target;
                 if (target == EffectTarget.Automatic) target = TargetsEnemy(effect.Type) ? EffectTarget.SelectedEnemy : EffectTarget.Self;
                 if (target == EffectTarget.AllEnemies)
                 {
-                    foreach (var enemy in enemies) if (enemy.Alive) Apply(effect, enemy);
+                    foreach (var enemy in enemies) if (enemy.Alive) Apply(effect, enemy, Player);
                 }
                 else if (target == EffectTarget.SelectedEnemies)
                 {
                     var unique = new HashSet<int>(selectedTargets);
-                    foreach (int targetId in unique) if (enemies[targetId].Alive) Apply(effect, enemies[targetId]);
+                    foreach (int targetId in unique) if (enemies[targetId].Alive) Apply(effect, enemies[targetId], Player);
                 }
-                else if (target == EffectTarget.SelectedEnemy) Apply(effect, enemies[targetIndex]);
-                else Apply(effect, Player);
+                else if (target == EffectTarget.SelectedEnemy) Apply(effect, enemies[targetIndex], Player);
+                else Apply(effect, Player, Player);
             }
             Message = card.DisplayName + ": " + card.Description;
             UpdateResult();
             return true;
         }
 
+        public bool ReorderHand(int from, int to)
+        {
+            if (Result != EncounterResult.Ongoing || from < 0 || from >= hand.Count || to < 0 || to >= hand.Count) return false;
+            if (from == to) return true;
+            CardDefinition card = hand[from];
+            hand.RemoveAt(from);
+            hand.Insert(to, card);
+            return true;
+        }
+
         private static bool TargetsEnemy(CardEffect type) => type == CardEffect.Damage || type == CardEffect.Weakness || type == CardEffect.Vulnerable || type == CardEffect.Poison || type == CardEffect.Doom || type == CardEffect.StrengthDown || type == CardEffect.DexterityDown;
-        private void Apply(CardEffectEntry effect, Combatant target)
+        private void Apply(CardEffectEntry effect, Combatant target, Combatant source)
         {
             int amount = Math.Max(0, effect.Amount);
             bool debuff = effect.Type == CardEffect.Weakness || effect.Type == CardEffect.Vulnerable || effect.Type == CardEffect.Frail || effect.Type == CardEffect.Poison || effect.Type == CardEffect.Doom || effect.Type == CardEffect.StrengthDown || effect.Type == CardEffect.DexterityDown;
             if (debuff && amount > 0 && target.Artifact > 0) { target.Artifact--; return; }
             switch (effect.Type)
             {
-                case CardEffect.Damage: DealAttack(Player, target, amount); break;
+                case CardEffect.Damage: DealAttack(source, target, amount); break;
                 case CardEffect.Block: target.Block += BlockAmount(target, amount); break;
                 case CardEffect.Weakness: target.Weakness += amount; break;
                 case CardEffect.Vulnerable: target.Vulnerable += amount; break;
@@ -160,25 +197,52 @@ namespace Arathos.Prototype
             if (Result != EncounterResult.Ongoing) return;
             playerDiscard.AddRange(hand); hand.Clear();
             TickRegen(Player);
+            bool hadWeakness = Player.Weakness > 0, hadVulnerable = Player.Vulnerable > 0;
+            bool hadFrail = Player.Frail > 0, hadIntangible = Player.Intangible > 0;
             foreach (var enemy in enemies)
             {
                 if (!enemy.Alive) continue;
                 enemy.Block = 0;
                 TickPoison(enemy);
                 if (!enemy.Alive) continue;
-                switch (enemy.Intent)
+                if (enemy.Definition != null)
                 {
-                    case Move.Strike: DealAttack(enemy, Player, 6); break;
-                    case Move.HeavyStrike: DealAttack(enemy, Player, 10); break;
-                    case Move.Guard: enemy.Block += BlockAmount(enemy, 6); break;
+                    foreach (var card in enemy.Planned)
+                    {
+                        if (!enemy.Alive || !Player.Alive) break;
+                        foreach (var effect in card.Effects)
+                        {
+                            // Draw and energy were accounted for while committing the visible plan.
+                            if (effect.Type == CardEffect.Draw || effect.Type == CardEffect.Energy) continue;
+                            var target = effect.Target;
+                            if (target == EffectTarget.Automatic) target = TargetsEnemy(effect.Type) ? EffectTarget.SelectedEnemy : EffectTarget.Self;
+                            Apply(effect, target == EffectTarget.Self ? enemy : Player, enemy);
+                            if (!enemy.Alive || !Player.Alive) break;
+                        }
+                    }
+                    enemy.CardDiscard.AddRange(enemy.Planned);
+                    enemy.Planned.Clear();
+                    enemy.CardDiscard.AddRange(enemy.CardHand);
+                    enemy.CardHand.Clear();
                 }
-                enemy.Discard.Add(enemy.Intent);
+                else
+                {
+                    switch (enemy.Intent)
+                    {
+                        case Move.Strike: DealAttack(enemy, Player, 6); break;
+                        case Move.HeavyStrike: DealAttack(enemy, Player, 10); break;
+                        case Move.Guard: enemy.Block += BlockAmount(enemy, 6); break;
+                    }
+                    enemy.Discard.Add(enemy.Intent);
+                }
                 TickRegen(enemy);
                 TickDurations(enemy);
                 if (!Player.Alive) break;
-                ChooseEnemyIntent(enemy);
             }
-            TickDurations(Player);
+            if (hadWeakness && Player.Weakness > 0) Player.Weakness--;
+            if (hadVulnerable && Player.Vulnerable > 0) Player.Vulnerable--;
+            if (hadFrail && Player.Frail > 0) Player.Frail--;
+            if (hadIntangible && Player.Intangible > 0) Player.Intangible--;
             foreach (var enemy in enemies) if (enemy.Alive && enemy.Doom >= enemy.Health && enemy.Doom > 0) enemy.Health = 0;
             if (Player.Alive && Player.Doom >= Player.Health && Player.Doom > 0) Player.Health = 0;
             UpdateResult();
@@ -187,6 +251,15 @@ namespace Arathos.Prototype
             TickPoison(Player);
             UpdateResult();
             if (Result != EncounterResult.Ongoing) return;
+            playerAttacksLastTurn = playerAttacksThisTurn;
+            playerAttacksThisTurn = 0;
+            turn++;
+            foreach (var enemy in enemies)
+            {
+                if (!enemy.Alive) continue;
+                if (enemy.Definition != null) PlanEnemyTurn(enemy);
+                else ChooseEnemyIntent(enemy);
+            }
             StartTurn();
             Message = "Your turn.";
         }
@@ -212,6 +285,87 @@ namespace Arathos.Prototype
             if (!TryTake(enemy.Draw, enemy.Discard, out var second)) { enemy.Intent = first; return; }
             if (Preference(second) > Preference(first)) { enemy.Intent = second; enemy.Discard.Add(first); }
             else { enemy.Intent = first; enemy.Discard.Add(second); }
+        }
+
+        private void PlanEnemyTurn(Combatant enemy)
+        {
+            int energy = Math.Max(0, enemy.Definition.EnergyPerTurn);
+            DrawEnemyCards(enemy, Math.Max(1, enemy.Definition.CardsPerTurn));
+            while (true)
+            {
+                int best = -1;
+                int bestPriority = int.MinValue;
+                for (int i = 0; i < enemy.CardHand.Count; i++)
+                {
+                    var card = enemy.CardHand[i];
+                    if (card.Cost > energy || !EnemyCardSupported(card)) continue;
+                    if (!TryEnemyPriority(enemy, card, out int priority) || priority <= bestPriority) continue;
+                    best = i; bestPriority = priority;
+                }
+                if (best < 0) break;
+                var chosen = enemy.CardHand[best];
+                enemy.CardHand.RemoveAt(best);
+                enemy.Planned.Add(chosen);
+                energy -= chosen.Cost;
+                enemy.LastUsedTurn[chosen] = turn;
+                enemy.ConsecutiveUses = enemy.PreviousCard == chosen ? enemy.ConsecutiveUses + 1 : 1;
+                enemy.PreviousCard = chosen;
+                foreach (var effect in chosen.Effects)
+                {
+                    if (effect.Type == CardEffect.Draw) DrawEnemyCards(enemy, effect.Amount);
+                    if (effect.Type == CardEffect.Energy) energy += effect.Amount;
+                }
+            }
+            enemy.PlannedEnergy = energy;
+        }
+
+        private void DrawEnemyCards(Combatant enemy, int count)
+        {
+            for (int i = 0; i < count && enemy.CardHand.Count < 10; i++)
+            {
+                if (!TryTake(enemy.CardDraw, enemy.CardDiscard, out var card)) break;
+                enemy.CardHand.Add(card);
+            }
+        }
+
+        private static bool EnemyCardSupported(CardDefinition card)
+        {
+            foreach (var effect in card.Effects)
+                if ((effect.Type == CardEffect.Draw || effect.Type == CardEffect.Energy) && effect.Target != EffectTarget.Self && effect.Target != EffectTarget.Automatic) return false;
+            return true;
+        }
+
+        private bool TryEnemyPriority(Combatant enemy, CardDefinition card, out int priority)
+        {
+            priority = 0;
+            bool hasRule = false;
+            bool matched = false;
+            foreach (var rule in enemy.Definition.Moveset)
+            {
+                if (rule == null || rule.Card != card) continue;
+                hasRule = true;
+                if (!Matches(enemy, rule)) continue;
+                if (!matched || rule.Priority > priority) priority = rule.Priority;
+                matched = true;
+            }
+            return !hasRule || matched;
+        }
+
+        private bool Matches(Combatant enemy, EnemyMoveRule rule)
+        {
+            bool used = enemy.LastUsedTurn.TryGetValue(rule.Card, out int lastTurn);
+            if (rule.OncePerCombat && used) return false;
+            if (used && rule.CooldownTurns > 0 && turn - lastTurn <= rule.CooldownTurns) return false;
+            if (rule.MaxConsecutiveUses > 0 && enemy.PreviousCard == rule.Card && enemy.ConsecutiveUses >= rule.MaxConsecutiveUses) return false;
+            switch (rule.Condition)
+            {
+                case EnemyCondition.HealthAtOrBelowPercent: return (long)enemy.Health * 100 <= (long)enemy.MaxHealth * rule.Threshold;
+                case EnemyCondition.HealthAtOrAbovePercent: return (long)enemy.Health * 100 >= (long)enemy.MaxHealth * rule.Threshold;
+                case EnemyCondition.TurnAtLeast: return turn >= rule.Threshold;
+                case EnemyCondition.PlayerAttacksLastTurnAtLeast: return playerAttacksLastTurn >= rule.Threshold;
+                case EnemyCondition.AlliesDefeatedAtLeast: return enemies.FindAll(other => other != enemy && !other.Alive).Count >= rule.Threshold;
+                default: return true;
+            }
         }
         private static int Preference(Move move) => move == Move.HeavyStrike ? 2 : move == Move.Strike ? 1 : 0;
         public int EnemyAttackDamage(int baseDamage) => AttackAmount(enemies[0], Player, baseDamage);

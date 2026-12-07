@@ -17,3 +17,7 @@ MonoBehaviour:
   boss: 1
   biomes:
   - {fileID: 11400000, guid: 5f2a5bc14c7f49faa75cdd439bd7d99e, type: 2}
+  enemies:
+  - name: East Boss
+    health: 80
+    enemy: {fileID: 11400000, guid: 577b6469ab6345e8aacb5ede21d2438b, type: 2}

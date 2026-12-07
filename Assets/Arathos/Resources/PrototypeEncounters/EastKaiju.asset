@@ -18,7 +18,9 @@ MonoBehaviour:
   biomes:
   - {fileID: 11400000, guid: 5f2a5bc14c7f49faa75cdd439bd7d99e, type: 2}
   enemies:
-  - name: Kaiju A
+  - name: East Kaiju
     health: 35
-  - name: Kaiju B
+    enemy: {fileID: 11400000, guid: 659ed88ade884327a8345f498d8b1e6c, type: 2}
+  - name: East Kaiju
     health: 35
+    enemy: {fileID: 11400000, guid: 659ed88ade884327a8345f498d8b1e6c, type: 2}

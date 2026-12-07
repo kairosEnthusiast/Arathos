@@ -17,3 +17,7 @@ MonoBehaviour:
   boss: 1
   biomes:
   - {fileID: 11400000, guid: 9a8b8140bc06435293d6315fa0003990, type: 2}
+  enemies:
+  - name: West Boss
+    health: 70
+    enemy: {fileID: 11400000, guid: 9b6053ec4407497f9955eb8decfa449f, type: 2}

@@ -21,5 +21,5 @@ This is **not the full Slay the Spire 2 effect library**. Many card-, relic-, ch
 
 - Create a biome with **Assets > Create > Arathos > Biome**. West and East sample biomes are in `Resources/PrototypeBiomes` and are assigned to the prototype map's corresponding sides.
 - Create an encounter with **Assets > Create > Arathos > Encounter** and put it in `Assets/Arathos/Resources/PrototypeEncounters`. Set its enemy name, health, boss flag and available biomes. An empty Biomes list makes it available everywhere.
-- To use multiple enemies, add entries to the encounter's Enemies list. If the list is empty, the single enemy name and health are used. Encounters are selected randomly from matching assets; a route with no matching encounter is unavailable. The prototype currently uses the same behavior and artwork for each enemy.
+- To use an enemy asset, add an entry to the encounter's Enemies list and assign its Enemy. Entries without an asset use placeholder name and health; if the list is empty, the single enemy name and health are used. Encounter and enemy biome restrictions must match. See `Docs/ENEMY_AUTHORING.md` for card pools and behavior rules.
 - If a victory has no lootable card available in that biome, the reward screen allows the player to continue without a card bucket.

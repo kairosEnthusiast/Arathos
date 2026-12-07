@@ -17,3 +17,7 @@ MonoBehaviour:
   boss: 0
   biomes:
   - {fileID: 11400000, guid: 9a8b8140bc06435293d6315fa0003990, type: 2}
+  enemies:
+  - name: West Kaiju
+    health: 55
+    enemy: {fileID: 11400000, guid: 3568072392af4d21a51b75dfd29a5c23, type: 2}

@@ -10,6 +10,19 @@ namespace Arathos.Tests
     public class EncounterTests
     {
         [Test]
+        public void ReorderingMovesTheChosenCardAndRejectsInvalidIndices()
+        {
+            var cards = Resources.LoadAll<CardDefinition>("PrototypeCards").Where(c => c.StartingCopies > 0).ToArray();
+            var game = new Encounter(42, cards, Encounter.PlayerMaxHealth);
+            var first = game.Hand[0];
+            var last = game.Hand[game.Hand.Count - 1];
+            Assert.That(game.ReorderHand(0, game.Hand.Count - 1), Is.True);
+            Assert.That(game.Hand[game.Hand.Count - 1], Is.SameAs(first));
+            Assert.That(game.Hand[game.Hand.Count - 2], Is.SameAs(last));
+            Assert.That(game.ReorderHand(-1, 0), Is.False);
+            Assert.That(game.ReorderHand(0, game.Hand.Count), Is.False);
+        }
+        [Test]
         public void CardsHealPlayerAndGrantEnergy()
         {
             var card = ScriptableObject.CreateInstance<CardDefinition>();

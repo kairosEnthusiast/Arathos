@@ -10,8 +10,10 @@ namespace Arathos.Prototype
     {
         [SerializeField] private string name = "Kaiju";
         [SerializeField, Min(1)] private int health = 55;
-        public string Name => name;
-        public int Health => health;
+        [SerializeField] private EnemyDefinition enemy;
+        public EnemyDefinition Enemy => enemy;
+        public string Name => enemy != null ? enemy.DisplayName : name;
+        public int Health => enemy != null ? enemy.MaxHealth : health;
     }
 
     [CreateAssetMenu(fileName = "New Encounter", menuName = "Arathos/Encounter")]
@@ -26,6 +28,12 @@ namespace Arathos.Prototype
         public int EnemyHealth => enemyHealth;
         public bool Boss => boss;
         public IReadOnlyList<EnemySpawn> Enemies => enemies.AsReadOnly();
-        public bool AvailableIn(BiomeDefinition biome) => biomes.Count == 0 || (biome != null && biomes.Contains(biome));
+        public bool AvailableIn(BiomeDefinition biome)
+        {
+            if (biomes.Count > 0 && (biome == null || !biomes.Contains(biome))) return false;
+            foreach (var spawn in enemies)
+                if (spawn == null || (spawn.Enemy != null && (!spawn.Enemy.AvailableIn(biome) || !spawn.Enemy.ReadyForCombat()))) return false;
+            return true;
+        }
     }
 }
