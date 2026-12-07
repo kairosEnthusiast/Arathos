@@ -248,3 +248,93 @@
 - Unity recompiled without reported diagnostics and all nine Arathos EditMode tests passed after resolving the conflicted files.
 - The merge commit is left to the user. The earlier Pipeline response error remains flagged.
 
+
+## Overview
+- Date: 2026-12-07
+- Prompt: 10
+- Converted the player prototype cards to editable Unity assets and prepared a provisional art handoff guide.
+
+## Mechanical Changes
+- Strike, Guard and Heavy Strike are card assets. Each defines name, description, art, cost, damage or block amount, starting copies and reward eligibility. The run loads these assets for its starting deck and reward buckets; encounters use their configured cost and effect.
+- Artwork is displayed on a card when assigned. Descriptions are authored separately, so they must be kept consistent with effect values. Existing monster intent remains visible and still uses one hardcoded move per turn; multi-card enemy strategies are not implemented.
+
+## Architectural Changes
+- Player hand, piles, run deck and rewards now carry shared `CardDefinition` references instead of prototype `Move` enum values. Enemy moves and the separate `Cards.Deck` are unchanged. Prototype cards are loaded from `Assets/Arathos/Resources/PrototypeCards`; see `Docs/ARCHITECTURE.md`.
+- Added `Docs/ART_GUIDE.md` with provisional illustrated and pixel-art workflows, sample dimensions, animation handoff and Unity import guidance. Updated the plan and flags.
+
+## Questions
+- Is the intended art style illustrated, pixel art, or another approach? Which platforms and screen resolutions are targeted?
+- What should determine final bucket contents, money rewards and boss identities?
+- What items, equipment slots and gameplay effects should the first hero have?
+- What starting energy and hand size should monsters have, and should their planned cards be visible? The player has confirmed planned cards should be visible; exact presentation and values remain open.
+
+## Recommendations for Next Steps
+- Choose an art style and test one background, enemy animation and card illustration in the game before commissioning a full set.
+- Implement monster card assets, energy-limited multi-card turns and per-monster strategies with visible planned actions.
+- Expand card effects and add validation to keep descriptions and gameplay values consistent.
+
+## Troubleshooting
+- In Unity, select an asset in `Assets/Arathos/Resources/PrototypeCards` to edit it. New prototype cards must be placed in that folder, and the catalog must contain at least one starting card and one reward-eligible card.
+- Unity compiled and ten EditMode tests passed, including a test that changing asset effect and cost changes combat. The card artwork path and full mouse interaction have not been independently verified with real art.
+- An attempted Editor-side inspection script had a command-quoting compilation error; it did not alter the project. The previous Pipeline response error remains flagged. No commit was made.
+
+
+## Overview
+- Date: 2026-12-07
+- Prompt: 11
+- Added rarity, lootable status and multiple card effects; recorded the illustrated art direction and requests for city-map layers, hover interactions and icons.
+
+## Mechanical Changes
+- Cards have Common, Uncommon, Rare or Special rarity and a Lootable setting. Only lootable cards enter the prototype reward pool; rarity is displayed but does not yet affect drop chances.
+- Cards can resolve an ordered list of damage, block and Weakness effects. Weakness reduces enemy attack damage by 25%, rounded down, for the chosen number of enemy turns. Applications add duration; a defensive enemy turn also consumes one turn. Player-side Weakness is not implemented.
+- Existing card assets were migrated to the new effect list without changing their values.
+
+## Architectural Changes
+- `CardDefinition` stores rarity and serialized effect entries. `Encounter` resolves them and tracks enemy Weakness; see `Docs/ARCHITECTURE.md`.
+- Updated `Docs/ART_GUIDE.md` for classic illustrated art, four-pose animation limitations, layered city sections and icon/tooltip handoff. Updated the plan and flags with future map and interface behavior.
+
+## Questions
+- How should rarity affect reward chances, and which rarity categories should be final?
+- What should determine final bucket contents, money rewards and boss identities?
+- What items, equipment slots and gameplay effects should the first hero have?
+- What starting energy and hand size should monsters have, and how should multiple planned cards be shown?
+
+## Recommendations for Next Steps
+- Implement monster card assets and energy-limited strategies with visible planned actions, including player-side status effects.
+- Test one illustrated enemy and a layered map-area mockup before full art production. Build hover scaling, encounter information, keyword tooltips and a legend when their art and interaction design are ready.
+
+## Troubleshooting
+- In the card Inspector, set Rarity, Lootable and an Effects list; each Weakness amount is a duration in enemy turns. Keep the text description consistent with configured effects.
+- Unity compiled without reported diagnostics, and twelve EditMode tests passed, including multiple effects, Weakness and non-lootable reward exclusion. The visual presentation and art slots have not been independently tested with final assets.
+- Current map hover, info panels and legend are documented but not implemented. No commit was made.
+
+
+## Overview
+- Date: 2026-12-07
+- Prompt: 12
+- Added biome-filtered cards and encounters, streamlined card authoring, multiple-enemy targeting, core combat effects and a more card-like prototype presentation. The user selected Slay the Spire 2 as the reference and requested simultaneous enemies.
+
+## Mechanical Changes
+- West and East biome assets filter reward cards and eligible encounter assets. Empty biome lists mean unrestricted. If no cards qualify, the reward screen offers Continue; unavailable encounter routes are disabled.
+- Encounter assets can specify multiple enemies. The east normal encounter has two placeholder enemies. Click to select an enemy and Shift-click to select a group; effects can target the player, one selected enemy, the selected group or all enemies.
+- Added Heal, Draw, Energy, Vulnerable, Frail, Strength, Dexterity, Poison, Artifact, Thorns, Intangible, Regen, Doom, Strength Down and Dexterity Down alongside Damage, Block and Weakness. Statuses apply to either side where relevant. These are prototype implementations and do not constitute the full Slay the Spire 2 effect library.
+- Cards have framed, rarity-coloured prototype visuals and lift on hover. Recovery and Shockwave are example assets excluded from starting decks and rewards until enabled.
+
+## Architectural Changes
+- Added `BiomeDefinition`, `EncounterDefinition` and multiple `Combatant` state objects. Cards hold per-effect targets and biome restrictions; encounter selection and rewards filter by biome. Updated `Docs/ARCHITECTURE.md`.
+- Added an Editor menu and Inspector guidance for creating prototype cards, plus `Docs/CARD_AUTHORING.md` explaining the workflow, biome and target setup, supported effects and limitations.
+
+## Questions
+- How should rarity influence reward chances? What should final biome names and encounter contents be?
+- What starting energy and hand size should monsters have, and how should they select and show multiple cards?
+- How should the remaining Slay the Spire 2-specific mechanics map to Arathos? Many depend on systems such as exhaust, retain, powers, companions and orbs.
+
+## Recommendations for Next Steps
+- Continue implementing and validating the requested remaining effect library, with explicit behavior and tests for each mechanic and supporting system.
+- Implement enemy multi-card turns and strategies, richer target selection, card artwork and production UI. Add status icons and validate timing and rounding against the reference.
+
+## Troubleshooting
+- In Unity use Assets > Create > Arathos > Playable Prototype Card, then set name, effects, per-effect targets, starting copies, Lootable and optional biome restrictions. See `Docs/CARD_AUTHORING.md`.
+- Unity compiled and 17 EditMode tests passed, including biome filtering, single/group/all targeting, healing, draw and core status interactions. A Game view capture showed the two-enemy encounter and card layout; live pointer interaction and all effect combinations were not independently tested.
+- An earlier test attempt was interrupted by a Play-mode/domain-reload issue; after Play mode stopped, the Editor recovered and tests passed. No commit was made.
+

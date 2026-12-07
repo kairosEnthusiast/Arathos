@@ -1,4 +1,7 @@
 using UnityEngine;
+using Arathos.Cards;
+using System.Linq;
+using System.Collections.Generic;
 
 namespace Arathos.Prototype
 {
@@ -13,6 +16,8 @@ namespace Arathos.Prototype
         private string openPile;
         private float rewardStarted;
         private Vector2 pileScroll;
+        private int selectedEnemy;
+        private readonly HashSet<int> selectedEnemies = new HashSet<int>();
         private Texture2D white;
 
         private void Awake()
@@ -23,9 +28,13 @@ namespace Arathos.Prototype
 
         private void Restart()
         {
-            run = new PrototypeRun(unchecked((int)System.DateTime.UtcNow.Ticks));
+            run = new PrototypeRun(unchecked((int)System.DateTime.UtcNow.Ticks), Resources.LoadAll<CardDefinition>("PrototypeCards").OrderBy(card => card.name),
+                new[] { Resources.Load<BiomeDefinition>("PrototypeBiomes/West"), Resources.Load<BiomeDefinition>("PrototypeBiomes/East") },
+                Resources.LoadAll<EncounterDefinition>("PrototypeEncounters"));
             encounter = run.Encounter;
             openPile = null;
+            selectedEnemy = 0;
+            selectedEnemies.Clear(); selectedEnemies.Add(0);
         }
 
         private void OnGUI()
@@ -44,18 +53,15 @@ namespace Arathos.Prototype
 
             Box(new Rect(0, 0, 1200, 36), new Color(0.04f, 0.07f, 0.11f, 0.9f));
             Label(new Rect(20, 6, 800, 24), "ARTIFACTS     -   -   -", 15, Color.white);
-            Box(new Rect(24, 55, 205, 175), new Color(0.04f, 0.07f, 0.11f, 0.88f));
+            Box(new Rect(24, 55, 205, 205), new Color(0.04f, 0.07f, 0.11f, 0.88f));
             Label(new Rect(42, 68, 165, 28), "ENERGY", 18, Color.white);
             Label(new Rect(42, 96, 165, 40), $"{encounter.Energy} / 3", 30, new Color(0.94f, 0.77f, 0.39f));
             Label(new Rect(42, 148, 165, 26), "HEALTH", 18, Color.white);
             Bar(new Rect(42, 178, 165, 17), encounter.PlayerHealth, Encounter.PlayerMaxHealth, new Color(0.25f, 0.78f, 0.55f));
             Label(new Rect(42, 198, 170, 24), $"{encounter.PlayerHealth}/{Encounter.PlayerMaxHealth}   Block {encounter.PlayerBlock}", 15, Color.white);
+            Label(new Rect(42, 226, 178, 30), Statuses(encounter.Player), 12, Color.white);
 
-            Box(new Rect(457, 50, 286, 88), new Color(0.04f, 0.07f, 0.11f, 0.88f));
-            Label(new Rect(474, 56, 255, 24), $"{encounter.EnemyName.ToUpperInvariant()}   {encounter.EnemyHealth}/{encounter.EnemyMaxHealth}", 19, Color.white);
-            Bar(new Rect(474, 83, 250, 16), encounter.EnemyHealth, encounter.EnemyMaxHealth, new Color(0.87f, 0.32f, 0.31f));
-            Label(new Rect(474, 105, 255, 24), $"Block {encounter.EnemyBlock}   |   {Intent(encounter.EnemyIntent)}", 15, Color.white);
-            DrawEnemy(new Rect(465, 145, 270, 255));
+            DrawEnemies();
 
             GUI.enabled = openPile == null;
             if (GUI.Button(new Rect(971, 55, 205, 65), $"DRAW PILE  {encounter.DrawCount}")) { openPile = "Draw pile"; pileScroll = Vector2.zero; }
@@ -63,16 +69,33 @@ namespace Arathos.Prototype
 
             Box(new Rect(240, 418, 720, 42), new Color(0.04f, 0.07f, 0.11f, 0.88f));
             Label(new Rect(255, 426, 700, 28), encounter.Message, 17, Color.white);
+            float cardStep = Mathf.Min(168f, 830f / Mathf.Max(1, encounter.Hand.Count));
             for (int i = 0; i < encounter.Hand.Count; i++)
             {
-                Move card = encounter.Hand[i];
-                GUI.enabled = openPile == null && encounter.Result == EncounterResult.Ongoing && encounter.Energy >= Encounter.Cost(card);
-                if (GUI.Button(new Rect(185 + i * 168, 490, 153, 160), $"{Name(card)}\n\n{Description(card)}\n\nCost: {Encounter.Cost(card)}"))
+                CardDefinition card = encounter.Hand[i];
+                GUI.enabled = openPile == null && encounter.Result == EncounterResult.Ongoing && encounter.Energy >= card.Cost;
+                Rect baseRect = new Rect(185 + i * cardStep, 490, cardStep - 8, 160);
+                bool hovered = GUI.enabled && new Rect(baseRect.x, baseRect.y - 12, baseRect.width, baseRect.height + 12).Contains(Event.current.mousePosition);
+                Rect cardRect = new Rect(baseRect.x, baseRect.y - (hovered ? 12 : 0), baseRect.width, baseRect.height);
+                Color rim = card.Rarity == CardRarity.Rare ? new Color(0.82f, 0.63f, 0.3f) : card.Rarity == CardRarity.Uncommon ? new Color(0.53f, 0.7f, 0.76f) : new Color(0.62f, 0.62f, 0.58f);
+                Box(new Rect(cardRect.x + 5, cardRect.y + 7, cardRect.width, cardRect.height), new Color(0, 0, 0, 0.45f));
+                Box(cardRect, rim);
+                Box(new Rect(cardRect.x + 3, cardRect.y + 3, cardRect.width - 6, cardRect.height - 6), GUI.enabled ? new Color(0.16f, 0.20f, 0.23f) : new Color(0.09f, 0.11f, 0.13f));
+                if (GUI.Button(cardRect, "", GUIStyle.none))
                 {
-                    encounter.Play(i);
+                    encounter.Play(i, selectedEnemy, selectedEnemies);
+                    selectedEnemies.RemoveWhere(j => j >= encounter.Enemies.Count || !encounter.Enemies[j].Alive);
+                    if (selectedEnemy < encounter.Enemies.Count && !encounter.Enemies[selectedEnemy].Alive)
+                        for (int j = 0; j < encounter.Enemies.Count; j++) if (encounter.Enemies[j].Alive) { selectedEnemy = j; break; }
+                    if (selectedEnemies.Count == 0 && encounter.Enemies[selectedEnemy].Alive) selectedEnemies.Add(selectedEnemy);
                     if (run.CollectVictory()) rewardStarted = Time.unscaledTime;
                     break;
                 }
+                if (card.Artwork != null) DrawSprite(new Rect(cardRect.x + 6, cardRect.y + 32, cardRect.width - 12, 58), card.Artwork);
+                var cardStyle = new GUIStyle(GUI.skin.label) { alignment = TextAnchor.MiddleCenter, wordWrap = true, fontSize = cardRect.width < 100 ? 10 : 12 };
+                GUI.Label(new Rect(cardRect.x + 4, cardRect.y + 4, cardRect.width - 8, 28), card.DisplayName, cardStyle);
+                GUI.Label(new Rect(cardRect.x + 5, cardRect.y + 92, cardRect.width - 10, 40), card.Description, cardStyle);
+                GUI.Label(new Rect(cardRect.x + 5, cardRect.y + 132, cardRect.width - 10, 22), $"{card.Cost} energy  |  {card.Rarity}", cardStyle);
             }
             GUI.enabled = openPile == null && encounter.Result == EncounterResult.Ongoing;
             if (GUI.Button(new Rect(1025, 490, 150, 65), "END TURN")) encounter.EndTurn();
@@ -80,6 +103,51 @@ namespace Arathos.Prototype
             if (GUI.Button(new Rect(1025, 570, 150, 55), "RESTART")) Restart();
             GUI.enabled = true;
             if (openPile != null) DrawPile();
+        }
+
+        private void DrawEnemies()
+        {
+            int count = encounter.Enemies.Count;
+            float width = Mathf.Min(270, 700f / Mathf.Max(1, count));
+            float left = 600 - width * count / 2;
+            for (int i = 0; i < count; i++)
+            {
+                var enemy = encounter.Enemies[i];
+                float x = left + i * width;
+                Box(new Rect(x + 4, 50, width - 8, 110), new Color(0.04f, 0.07f, 0.11f, 0.88f));
+                Label(new Rect(x + 10, 56, width - 20, 24), $"{enemy.Name} {enemy.Health}/{enemy.MaxHealth}", 15, Color.white);
+                Bar(new Rect(x + 10, 83, width - 20, 14), enemy.Health, enemy.MaxHealth, new Color(0.87f, 0.32f, 0.31f));
+                Label(new Rect(x + 10, 101, width - 20, 24), $"Block {enemy.Block} | {Intent(enemy)}", 13, Color.white);
+                Label(new Rect(x + 10, 128, width - 20, 24), Statuses(enemy), 11, Color.white);
+                DrawEnemy(new Rect(x + 8, 165, width - 16, 235));
+                if (enemy.Alive && selectedEnemies.Contains(i)) Label(new Rect(x + 12, 380, width - 24, 25), selectedEnemy == i ? "PRIMARY" : "SELECTED", 14, Color.white);
+                GUI.enabled = openPile == null && enemy.Alive;
+                if (GUI.Button(new Rect(x + 8, 165, width - 16, 235), "", GUIStyle.none))
+                {
+                    if (!Event.current.shift) selectedEnemies.Clear();
+                    if (Event.current.shift && selectedEnemies.Contains(i) && selectedEnemies.Count > 1) selectedEnemies.Remove(i);
+                    else selectedEnemies.Add(i);
+                    selectedEnemy = selectedEnemies.Contains(i) ? i : selectedEnemies.First();
+                }
+                GUI.enabled = true;
+            }
+        }
+
+        private static string Statuses(Combatant unit)
+        {
+            var items = new List<string>();
+            if (unit.Weakness > 0) items.Add($"Weak {unit.Weakness}");
+            if (unit.Vulnerable > 0) items.Add($"Vuln {unit.Vulnerable}");
+            if (unit.Frail > 0) items.Add($"Frail {unit.Frail}");
+            if (unit.Strength != 0) items.Add($"Str {unit.Strength}");
+            if (unit.Dexterity != 0) items.Add($"Dex {unit.Dexterity}");
+            if (unit.Poison > 0) items.Add($"Poison {unit.Poison}");
+            if (unit.Artifact > 0) items.Add($"Artifact {unit.Artifact}");
+            if (unit.Thorns > 0) items.Add($"Thorns {unit.Thorns}");
+            if (unit.Intangible > 0) items.Add($"Intangible {unit.Intangible}");
+            if (unit.Regen > 0) items.Add($"Regen {unit.Regen}");
+            if (unit.Doom > 0) items.Add($"Doom {unit.Doom}");
+            return string.Join("  ", items);
         }
 
         private void DrawPile()
@@ -92,9 +160,8 @@ namespace Arathos.Prototype
             // Do not reveal the draw order.
             pileScroll = GUI.BeginScrollView(new Rect(330, 140, 540, 465), pileScroll, new Rect(0, 0, 500, Mathf.Max(465, cards.Count * 34)));
             int row = 0;
-            foreach (Move kind in new[] { Move.Strike, Move.Guard, Move.HeavyStrike })
-                for (int i = 0; i < cards.Count; i++)
-                    if (cards[i] == kind) { GUI.Label(new Rect(5, row++ * 34, 480, 30), $"{Name(kind)}   |   {Description(kind)}   |   {Encounter.Cost(kind)} energy"); }
+            foreach (CardDefinition card in cards.OrderBy(card => card.DisplayName))
+                GUI.Label(new Rect(5, row++ * 34, 480, 30), $"{card.DisplayName}   |   {card.Description}   |   {card.Cost} energy");
             if (cards.Count == 0) GUI.Label(new Rect(5, 0, 480, 30), "No cards in this pile.");
             GUI.EndScrollView();
         }
@@ -105,10 +172,15 @@ namespace Arathos.Prototype
             int displayed = Mathf.RoundToInt(PrototypeRun.RewardMoney * Mathf.Clamp01((Time.unscaledTime - rewardStarted) / 0.7f));
             Label(new Rect(80, 55, 950, 35), $"MONEY COLLECTED: +{displayed}     TOTAL: {run.Money - PrototypeRun.RewardMoney + displayed}", 22, new Color(0.94f, 0.77f, 0.39f));
             Label(new Rect(80, 130, 900, 35), "Choose a bucket: add all three cards to your deck", 24, Color.white);
+            if (run.Buckets.Count == 0)
+            {
+                Label(new Rect(80, 190, 900, 35), "No lootable cards are available in this biome.", 20, Color.white);
+                if (GUI.Button(new Rect(80, 250, 220, 55), "CONTINUE")) run.ContinueWithoutReward();
+            }
             for (int i = 0; i < run.Buckets.Count; i++)
             {
                 var cards = run.Buckets[i];
-                string text = $"BUCKET {i + 1}\n\n{Name(cards[0])}\n\n{Name(cards[1])}\n\n{Name(cards[2])}\n\nADD TO DECK";
+                string text = $"BUCKET {i + 1}\n\n{cards[0].DisplayName} ({cards[0].Rarity})\n\n{cards[1].DisplayName} ({cards[1].Rarity})\n\n{cards[2].DisplayName} ({cards[2].Rarity})\n\nADD TO DECK";
                 if (GUI.Button(new Rect(85 + i * 350, 205, 300, 330), text)) { run.ChooseBucket(i); return; }
             }
         }
@@ -161,6 +233,8 @@ namespace Arathos.Prototype
             if (!selected || !run.Visit(row, col)) return false;
             encounter = run.Encounter;
             openPile = null;
+            selectedEnemy = 0;
+            selectedEnemies.Clear(); selectedEnemies.Add(0);
             return true;
         }
 
@@ -216,9 +290,18 @@ namespace Arathos.Prototype
             GUI.DrawTextureWithTexCoords(new Rect(rect.center.x - width / 2, rect.yMax - height, width, height), sprite.texture, uv);
         }
 
-        private static string Name(Move move) => move == Move.Guard ? "GUARD" : move == Move.HeavyStrike ? "HEAVY STRIKE" : "STRIKE";
-        private static string Description(Move move) => move == Move.Guard ? "Gain 5 block" : move == Move.HeavyStrike ? "Deal 11 damage" : "Deal 6 damage";
-        private static string Intent(Move move) => move == Move.Guard ? "Gain 6 block" : move == Move.HeavyStrike ? "Attack for 10" : "Attack for 6";
+        private static void DrawSprite(Rect rect, Sprite sprite)
+        {
+            Rect source = sprite.textureRect;
+            Rect uv = new Rect(source.x / sprite.texture.width, source.y / sprite.texture.height,
+                source.width / sprite.texture.width, source.height / sprite.texture.height);
+            float ratio = source.width / source.height;
+            float width = Mathf.Min(rect.width, rect.height * ratio);
+            float height = width / ratio;
+            GUI.DrawTextureWithTexCoords(new Rect(rect.center.x - width / 2, rect.center.y - height / 2, width, height), sprite.texture, uv);
+        }
+
+        private string Intent(Combatant enemy) => enemy.Intent == Move.Guard ? "Block 6" : $"Attack {encounter.EnemyAttackDamage(enemy, enemy.Intent == Move.HeavyStrike ? 10 : 6)}";
         private void Bar(Rect rect, int value, int max, Color color)
         {
             Box(rect, new Color(0.17f, 0.19f, 0.22f));

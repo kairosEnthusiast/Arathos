@@ -1,15 +1,21 @@
 # Flags to revisit
 
 - **Combat baseline:** decide initial and per-turn energy, hand size, draw/discard behavior, health and defense timing, and how closely to match Slay the Spire's rules.
-- **Card effects:** define card types, targets, upgrades, and effect ordering.
+- **Card effects:** `Docs/CARD_AUTHORING.md` lists supported core effects. The requested complete Slay the Spire 2 effect library is not implemented; character-specific powers, exhaust/retain, card creation, companions, orbs and many event-driven interactions need further work. Validate exact timing and rounding against the chosen reference.
+- **Card data:** ordered effects and per-effect targeting exist. Text is manually authored and can become inconsistent with values. Rarity is displayed but does not weight rewards. Determine rarity distribution, add validation and develop unique card instances and upgrades.
+- **Weakness:** prototype reduces attacks by 25%, with durations stacking. Player duration currently ticks after the enemy phase; revisit timing when enemies apply statuses and play multiple cards.
+- **Biomes:** West/East asset references select encounter and reward pools; empty restriction lists mean unrestricted. Define actual city biome names, contents, biome-specific art and rarity distribution.
+- **Multiple enemies:** target one, Shift-select several, or target all; current encounters share artwork and one-move behavior. Expand and test selection UX, per-enemy sprites, status visibility, and monster decks.
 - **Enemy rules:** confirmed: monsters use their own decks, can play multiple cards up to their energy, and have class-specific strategies, including card ordering and reactions to the player's previous turn. Design exact energy, hand size, action visibility and strategy interfaces; the existing prototype still plays only one move.
 - **Prototype rules and content:** 50 player HP, 55 enemy HP, five cards per turn, three energy, and current card values are placeholders. The opponent's visuals, enemy intent system and immediate-mode UI are temporary. Actual player clicking has not yet been verified through an automated input test.
 - **Rewards:** one of three buckets is chosen, adding all three cards; money is collected automatically. Current bucket contents and 25-money reward are random placeholders; define final buckets and economy.
-- **City map:** four fixed lanes split between west and east bosses; lanes cannot be switched. Bosses currently share enemy logic and visuals but have different names and health. Define actual city art, route content, boss identities and end-of-stage behavior.
+- **City map:** four fixed lanes split between west and east bosses; lanes cannot be switched. Future illustrated city sections need separate layers, hover scaling, encounter details, markers and a legend. Define route content, boss identities and end-of-stage behavior.
+- **Icons and tooltips:** design consistent encounter markers, keyword information/hover explanations and map legend icons. Artwork and UI behavior are not implemented.
 - **Inventory:** paper-doll slots and two equip/unequip placeholder items work in memory. Define item types, stats, effects, capacity, visual presentation and persistence.
 - **Artifacts:** the top bar reserves space only. Define artifact acquisition, presentation and effects.
 - **Encounter flow:** define turn order, win/loss, transitions, bosses versus stage bosses, and friendly encounters.
 - **Presentation:** assign background and enemy idle frames in the encounter component; implement sprite states and player action animations when assets exist. Settle art direction, target resolution, accessibility, and whether arms are visible.
+- **Art handoff:** classic illustrated art, not pixel art. `Docs/ART_GUIDE.md` gives provisional sizes, animation and map-layer guidance. Confirm the visual treatment, target platforms, reference resolution and mockup before full production.
 - **Card identity:** decide whether individual copies have mutable upgrades or other state; the current deck stores shared definitions.
 - **Reference material:** identify mechanics to study case by case; do not copy proprietary assets or implementation into Arathos.
 - **Unity Pipeline response error:** an `ObjectDisposedException` was reported while Pipeline tried to reply to a command. The server remained reachable and compilation was not flagged as failed; the precise trigger is unknown. Revisit if it recurs, especially during recompilation or command timeouts.
