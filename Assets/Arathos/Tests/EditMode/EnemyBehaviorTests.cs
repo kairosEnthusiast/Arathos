@@ -66,6 +66,19 @@ namespace Arathos.Tests
         }
 
         [Test]
+        public void EnemyExhaustsPlayedCardsAndCannotPlayUnplayableCards()
+        {
+            var attack = Card("Enemy jab", CardEffect.Damage, 2);
+            var guard = Card("Enemy guard", CardEffect.Block, 4);
+            var data = new SerializedObject(attack); data.FindProperty("exhaust").boolValue = true; data.ApplyModifiedPropertiesWithoutUndo();
+            data = new SerializedObject(guard); data.FindProperty("unplayable").boolValue = true; data.ApplyModifiedPropertiesWithoutUndo();
+            var game = Setup(Card("Player block", CardEffect.Block, 1), attack, guard, EnemyCondition.Always, 0);
+            Assert.That(game.Enemies[0].PlannedCards.Count, Is.EqualTo(2));
+            game.EndTurn();
+            Assert.That(game.Enemies[0].PlannedCards, Is.Empty);
+        }
+
+        [Test]
         public void EnemyWithNoCardPoolCannotSpawnInEncounter()
         {
             var enemy = ScriptableObject.CreateInstance<EnemyDefinition>(); created.Add(enemy);

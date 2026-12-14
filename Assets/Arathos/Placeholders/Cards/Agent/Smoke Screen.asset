@@ -1,0 +1,32 @@
+%YAML 1.1
+%TAG !u! tag:unity3d.com,2011:
+--- !u!114 &11400000
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 0}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: 3c6e9b1526401244fb86ac60d9896086, type: 3}
+  m_Name: "Smoke Screen"
+  m_EditorClassIdentifier: 
+  displayName: "Smoke Screen"
+  placeholder: 1
+  cardSet: 2
+  persistentId: a234838cbf3e50b4880a4fc8d8577f9e
+  description: "Block 7 to self; Weakness 1 to enemy."
+  artwork: {fileID: 0}
+  cost: 1
+  rarity: 0
+  effects:
+  - type: 1
+    amount: 7
+    target: 1
+  - type: 2
+    amount: 1
+    target: 2
+  startingCopies: 0
+  rewardEligible: 0
+  biomes: []

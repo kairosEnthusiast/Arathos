@@ -23,6 +23,7 @@ namespace Arathos.Prototype
         private readonly int runSeed;
         private readonly List<int> randomBounds = new List<int>();
         private readonly List<CardDefinition> deck = new List<CardDefinition>();
+        private readonly List<string> cardInstanceIds = new List<string>();
         private readonly List<CardDefinition[]> buckets = new List<CardDefinition[]>();
         private readonly List<RewardRarity> bucketRarities = new List<RewardRarity>();
         private readonly List<CardDefinition> rewards = new List<CardDefinition>();
@@ -67,7 +68,7 @@ namespace Arathos.Prototype
             {
                 if (card == null) throw new ArgumentException("Card catalog contains a missing card.", nameof(cards));
                 catalog.Add(card);
-                for (int i = 0; i < card.StartingCopies; i++) deck.Add(card);
+                for (int i = 0; i < card.StartingCopies; i++) AddCardCopy(card);
                 if (card.Lootable) rewards.Add(card);
             }
             if (deck.Count == 0 && !allowEmptyStarter)
@@ -80,6 +81,12 @@ namespace Arathos.Prototype
         public bool CollectVictory()
         {
             if (Screen != RunScreen.Combat || Encounter.Result != EncounterResult.Victory) return false;
+            foreach (var id in Encounter.BanishedInstanceIds)
+            {
+                int index = cardInstanceIds.IndexOf(id);
+                if (index < 0) throw new InvalidOperationException("Banished card instance is missing from the run deck.");
+                cardInstanceIds.RemoveAt(index); deck.RemoveAt(index);
+            }
             RefreshCombatRewards();
             storedHealth = Encounter.PlayerHealth;
             buckets.Clear();
@@ -153,7 +160,7 @@ namespace Arathos.Prototype
         public bool ChooseBucket(int index)
         {
             if (Screen != RunScreen.Reward || index < 0 || index >= buckets.Count) return false;
-            deck.AddRange(buckets[index]);
+            foreach (var card in buckets[index]) AddCardCopy(card);
             Screen = MapRow >= 2 ? RunScreen.Complete : RunScreen.Map;
             return true;
         }
@@ -207,12 +214,48 @@ namespace Arathos.Prototype
         private Encounter CreateEncounter(int seed, int health, string enemyName, int enemyHealth, IReadOnlyList<EnemySpawn> spawns)
         {
             var effects = new List<ItemEffectEntry>();
+            var triggers = new List<TriggeredEffect>();
+            var combatDeck = new List<CardDefinition>(deck);
+            var combatIds = new List<string>(cardInstanceIds);
             foreach (EquipmentSlot slot in Enum.GetValues(typeof(EquipmentSlot)))
-                if (equipment.TryGetValue(slot, out var item) && item.Definition != null) effects.AddRange(item.Definition.CombatStartEffects);
-            return new Encounter(seed, deck, health, enemyName, enemyHealth, spawns, PlayerMaxHealth, effects);
+                if (equipment.TryGetValue(slot, out var item) && item.Definition != null)
+                {
+                    effects.AddRange(item.Definition.CombatStartEffects); triggers.AddRange(item.Definition.TriggeredEffects);
+                    foreach (var granted in item.Definition.GrantedCards)
+                    {
+                        if (granted == null || granted.Card == null || granted.Copies < 1) throw new ArgumentException("Equipment has an invalid granted card.");
+                        for (int i = 0; i < granted.Copies; i++) { combatDeck.Add(granted.Card); combatIds.Add(null); }
+                    }
+                }
+            return new Encounter(seed, combatDeck, health, enemyName, enemyHealth, spawns, PlayerMaxHealth, effects, triggers, combatIds);
         }
 
         public EquipmentItem Equipped(EquipmentSlot slot) => equipment.TryGetValue(slot, out var item) ? item : null;
+
+        private void AddCardCopy(CardDefinition card)
+        {
+            deck.Add(card);
+            cardInstanceIds.Add(Guid.NewGuid().ToString("N"));
+        }
+
+        public string CardInstanceId(int index) => index >= 0 && index < cardInstanceIds.Count ? cardInstanceIds[index] : null;
+
+        public bool UpgradeCard(int index)
+        {
+            if (Screen != RunScreen.Map || index < 0 || index >= deck.Count) return false;
+            var upgraded = deck[index].UpgradeTo;
+            if (upgraded == null || upgraded == deck[index] || !catalog.Contains(upgraded)) return false;
+            deck[index] = upgraded;
+            return true;
+        }
+
+        public bool BanishCard(int index)
+        {
+            if (Screen != RunScreen.Map || index < 0 || index >= deck.Count) return false;
+            deck.RemoveAt(index);
+            cardInstanceIds.RemoveAt(index);
+            return true;
+        }
 
         public EquipmentItem ConsumableAt(int slot) => slot >= 0 && slot < ConsumableSlotCount ? consumables[slot] : null;
 
@@ -235,10 +278,10 @@ namespace Arathos.Prototype
             return true;
         }
 
-        public bool UseConsumable(int slot)
+        public bool UseConsumable(int slot, int targetIndex = 0)
         {
             if (Screen != RunScreen.Combat || Encounter == null || slot < 0 || slot >= ConsumableSlotCount || consumables[slot] == null) return false;
-            if (!Encounter.UseConsumable(consumables[slot].Definition)) return false;
+            if (!Encounter.UseConsumable(consumables[slot].Definition, targetIndex)) return false;
             consumables[slot] = null;
             return true;
         }

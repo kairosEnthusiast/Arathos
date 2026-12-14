@@ -1,0 +1,29 @@
+%YAML 1.1
+%TAG !u! tag:unity3d.com,2011:
+--- !u!114 &11400000
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 0}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: 3c6e9b1526401244fb86ac60d9896086, type: 3}
+  m_Name: "Precise Shot"
+  m_EditorClassIdentifier: 
+  displayName: "Precise Shot"
+  placeholder: 1
+  cardSet: 2
+  persistentId: c74188dc25fd5427ada0f1f12af76b5e
+  description: "Damage 6 to enemy."
+  artwork: {fileID: 0}
+  cost: 1
+  rarity: 0
+  effects:
+  - type: 0
+    amount: 6
+    target: 2
+  startingCopies: 0
+  rewardEligible: 0
+  biomes: []

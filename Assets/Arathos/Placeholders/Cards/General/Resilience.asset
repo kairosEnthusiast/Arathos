@@ -1,0 +1,29 @@
+%YAML 1.1
+%TAG !u! tag:unity3d.com,2011:
+--- !u!114 &11400000
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 0}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: 3c6e9b1526401244fb86ac60d9896086, type: 3}
+  m_Name: "Resilience"
+  m_EditorClassIdentifier: 
+  displayName: "Resilience"
+  placeholder: 1
+  cardSet: 0
+  persistentId: ae5e1d3f9b695e4bb9c781e284eba6c9
+  description: "Intangible 1 to self."
+  artwork: {fileID: 0}
+  cost: 1
+  rarity: 2
+  effects:
+  - type: 13
+    amount: 1
+    target: 1
+  startingCopies: 0
+  rewardEligible: 0
+  biomes: []

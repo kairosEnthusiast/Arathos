@@ -1,0 +1,282 @@
+# Combat effect reference and implementation status
+
+Snapshot checked 2026-12-13 against the [Slay the Spire 2 status-effect index](https://sts2.wiki/status-effects/). The source is updated independently and may include enemy-only, multiplayer, character-specific, beta and unused effects. Names below are a reference index, not copies of source descriptions; follow the source for details. An index entry does not imply an effect exists in Arathos.
+
+## Arathos implementation
+
+- **Implemented as prototypes, requiring rules/timing verification:** Weak/Weakness, Vulnerable, Frail, Strength, Dexterity, Poison, Artifact, Thorns, Intangible, Regen and Doom; direct damage, Block, healing, draw and energy are also available. Strength Down and Dexterity Down change stats directly. Refer to `Assets/Arathos/Runtime/Prototype/Encounter.cs` for actual behavior.
+- **Not represented by the status list alone:** Exhaust, Retain, Ethereal, Innate, Unplayable, Eternal, Sly, temporary cost changes, attack/skill/power card types, status/curse cards, card creation, card upgrades, conditional and multi-hit attacks, discard choices, shuffle manipulation, delayed and event-triggered effects, equipment-granted cards, consumable generation, orbs, companions and multiplayer. These require additional design and implementation.
+- **Not yet verified:** precise StS2 timing, rounding, targeting, stacking and interactions. Prototypes are not a claim of exact reference-game behavior.
+
+## Reference index
+
+All indexed names below remain **unimplemented or unverified against StS2** unless covered by the prototype list above. Similar names do not prove identical behavior. This is a snapshot, not a guarantee of every effect in every release. Descriptions and proprietary assets are deliberately not reproduced.
+
+### Buff (196)
+
+- Accelerant
+- Accuracy
+- Adaptable
+- Afterimage
+- Aggression
+- Arsenal
+- Artifact
+- Asleep
+- Automation
+- Back Attack
+- Back Attack
+- Barricade
+- Beacon of Hope
+- Black Hole
+- Blade of Ink
+- Block Next Turn
+- Blur
+- Buffer
+- Burrowed
+- Burst
+- Calamity
+- Calcify
+- Call of the Void
+- Child of the Stars
+- Clarity
+- Colossus
+- Consuming Shadow
+- Coolant
+- Corrosive Wave
+- Corruption
+- Countdown
+- Covered
+- Crab Rage
+- Creative AI
+- Crimson Mantle
+- Cruelty
+- Curious
+- Curl Up
+- Danse Macabre
+- Dark Embrace
+- Demesne
+- Demon Form
+- Devour Life
+- Dexterity
+- Diamond Diadem
+- Die for You
+- 
+- Double Damage
+- Draw Cards Next Turn
+- Drum of Battle
+- Duplication
+- Echo Form
+- Energy Next Turn
+- Enrage
+- Entropy
+- Envenom
+- Escape Artist
+- Fan of Knives
+- Fasten
+- Feel No Pain
+- Feral
+- Flame Barrier
+- Flutter
+- Focus
+- Forbidden Grimoire
+- Foregone Conclusion
+- Free Attack
+- Free Power
+- Free Skill
+- Friendship
+- Furnace
+- Galvanic
+- Genesis
+- Gigantification
+- Gravity
+- Guarded
+- Hailstorm
+- Hammer Time
+- Hard to Kill
+- Hardened Shell
+- Hatch
+- Haunt
+- Heist
+- Hello World
+- Hellraiser
+- High Voltage
+- Illusion
+- Improvement
+- Inferno
+- Infested
+- Infinite Blades
+- Intangible
+- Intercept
+- Iteration
+- Juggernaut
+- Juggling
+- Leadership
+- Lethality
+- Lightning Rod
+- Loop
+- Machine Learning
+- Master Planner
+- Mayhem
+- Minion
+- Monarch's Gaze
+- Monologue
+- Necro Mastery
+- Nemesis
+- Nightmare
+- Nostalgia
+- Noxious Fumes
+- One-Two Punch
+- Orbit
+- Outbreak
+- Pagestorm
+- Painful Stabs
+- Pale Blue Dot
+- Panache
+- Paper Cuts
+- Parry
+- Personal Hive
+- Phantom Blades
+- Pillar of Creation
+- Plating
+- Possess Speed
+- Possess Strength
+- Prep Time
+- Pyre
+- Radiance
+- Rage
+- Rampart
+- Ravenous
+- Reaper Form
+- Reattach
+- Rebound
+- Reflect
+- Regen
+- Retain Hand
+- Ritual
+- Rolling Boulder
+- Royalties
+- Rupture
+- Sandpit
+- Seeking Edge
+- Self-Forming Clay
+- Sentry Mode
+- Serpent Form
+- Shadow Step
+- Shadowmeld
+- Shroud
+- Signal Boost
+- Skittish
+- Sleight of Flesh
+- Slippery
+- Slumber
+- Smokestack
+- Sneaky
+- Soar
+- Spectrum Shift
+- Speedster
+- Spinner
+- Spirit of Ash
+- Stampede
+- Star Next Turn
+- Steam Eruption
+- Stock
+- Storm
+- Stratagem
+- Strength
+- Subroutine
+- Suck
+- Summon Next Turn
+- Surprise
+- Swipe
+- Sword Sage
+- Tank
+- Territorial
+- The Bomb
+- The Hunt
+- The Sealed Throne
+- Thievery
+- Thorns
+- Thunder
+- Time Limit
+- Tools of the Trade
+- Toric Toughness
+- Tracking
+- Trash to Treasure
+- Tyranny
+- Unmovable
+- Veilpiercer
+- Vicious
+- Vigor
+- Vital Spark
+- Void Form
+- Well-Laid Plans
+
+### Special (22)
+
+- Anticipate
+- Coordinate
+- Crush Under
+- Dark Shackles
+- Dying Star
+- Enfeebling Touch
+- Feeding Frenzy
+- Flex Potion
+- Focused Strike
+- Helical Dart
+- Hotfix
+- Mangle
+- Monarchs Gaze Strength Down
+- Piercing Wail
+- Reptile Trinket
+- Setup Strike
+- Shackling Potion
+- Speed Potion
+- Synchronize
+- Temporary Dexterity
+- 
+- 
+
+### Debuff (42)
+
+- Biased Cognition
+- Chains of Binding
+- Confused
+- Conqueror
+- Constrict
+- Dampen
+- Debilitate
+- Demise
+- Disintegration
+- Doom
+- Flanking
+- Frail
+- Grapple
+- Hang
+- Hex
+- Imbalanced
+- Knockdown
+- Magic Bomb
+- Mind Rot
+- Neurosurge
+- No Block
+- No Draw
+- Oblivion
+- Plow
+- Poison
+- Ringing
+- Shriek
+- Shrink
+- Sic 'Em
+- Sloth
+- Slow
+- Smoggy
+- Strangle
+- Surrounded
+- Tag Team
+- Tangled
+- Tender
+- The Gambit
+- Vulnerable
+- Waste Away
+- Weak
+- Wraith Form

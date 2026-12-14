@@ -41,6 +41,82 @@ namespace Arathos.Tests
         [TearDown] public void TearDown() { if (item != null) AssetDatabase.DeleteAsset(Path); }
 
         [Test]
+        public void ConsumableCanTargetOnlySelectedEnemyAndRejectInvalidTargets()
+        {
+            var data = new SerializedObject(item);
+            data.FindProperty("kind").enumValueIndex = (int)ItemKind.Consumable;
+            var effects = data.FindProperty("useEffects"); effects.arraySize = 1;
+            var effect = effects.GetArrayElementAtIndex(0);
+            effect.FindPropertyRelative("type").enumValueIndex = (int)CardEffect.Damage;
+            effect.FindPropertyRelative("amount").intValue = 7;
+            effect.FindPropertyRelative("target").enumValueIndex = (int)ItemEffectTarget.SelectedEnemy;
+            data.ApplyModifiedPropertiesWithoutUndo();
+            var encounterDefinition = ScriptableObject.CreateInstance<EncounterDefinition>();
+            try
+            {
+                var encounterData = new SerializedObject(encounterDefinition);
+                var spawns = encounterData.FindProperty("enemies"); spawns.arraySize = 2;
+                for (int i = 0; i < 2; i++) { var spawn = spawns.GetArrayElementAtIndex(i); spawn.FindPropertyRelative("name").stringValue = "Enemy" + i; spawn.FindPropertyRelative("health").intValue = 40; }
+                encounterData.ApplyModifiedPropertiesWithoutUndo();
+                var encounter = new Encounter(42, cards.SelectMany(c => Enumerable.Repeat(c, c.StartingCopies)), 50, spawns: encounterDefinition.Enemies);
+                Assert.That(encounter.UseConsumable(item, 3), Is.False);
+                Assert.That(encounter.UseConsumable(item, 1), Is.True);
+                Assert.That(encounter.Enemies[0].Health, Is.EqualTo(40));
+                Assert.That(encounter.Enemies[1].Health, Is.EqualTo(33));
+            }
+            finally { Object.DestroyImmediate(encounterDefinition); }
+        }
+
+        [Test]
+        public void EquippedItemAddsCombatOnlyCardsAndRestoresThemOnReload()
+        {
+            var data = new SerializedObject(item);
+            var entries = data.FindProperty("grantedCards"); entries.arraySize = 1;
+            var entry = entries.GetArrayElementAtIndex(0);
+            entry.FindPropertyRelative("card").objectReferenceValue = Resources.Load<CardDefinition>("PrototypeCards/Strike");
+            entry.FindPropertyRelative("copies").intValue = 2;
+            data.ApplyModifiedPropertiesWithoutUndo(); AssetDatabase.SaveAssets();
+            var run = new PrototypeRun(41, cards, itemDefinitions: new[] { item });
+            int count = run.Deck.Count;
+            Assert.That(run.Equip(2), Is.True);
+            Assert.That(run.Visit(0, 0), Is.True);
+            Assert.That(run.Deck.Count, Is.EqualTo(count));
+            Assert.That(run.Encounter.Hand.Count + run.Encounter.DrawCount, Is.EqualTo(count + 2));
+            var openingHand = run.Encounter.Hand.Select(c => c.PersistentId).ToArray();
+            var openingIds = Enumerable.Range(0, run.Encounter.Hand.Count).Select(run.Encounter.HandInstanceId).ToArray();
+            var drawOrder = run.Encounter.DrawPile.Select(c => c.PersistentId).ToArray();
+            run.Encounter.EndTurn();
+            var restored = PrototypeRun.Restore(JsonUtility.FromJson<RunSaveData>(JsonUtility.ToJson(run.CaptureSave())), cards, null, null);
+            Assert.That(restored.Deck.Count, Is.EqualTo(count));
+            Assert.That(restored.Encounter.Hand.Count + restored.Encounter.DrawCount, Is.EqualTo(count + 2));
+            Assert.That(restored.Encounter.Hand.Select(c => c.PersistentId), Is.EqualTo(openingHand));
+            Assert.That(Enumerable.Range(0, restored.Encounter.Hand.Count).Select(restored.Encounter.HandInstanceId), Is.EqualTo(openingIds));
+            Assert.That(restored.Encounter.DrawPile.Select(c => c.PersistentId), Is.EqualTo(drawOrder));
+        }
+
+        [Test]
+        public void EquippedItemTriggersOnCardPlayAndReturnsOnCheckpointReload()
+        {
+            var data = new SerializedObject(item);
+            var triggers = data.FindProperty("triggeredEffects"); triggers.arraySize = 1;
+            var trigger = triggers.GetArrayElementAtIndex(0);
+            trigger.FindPropertyRelative("trigger").enumValueIndex = (int)CombatTrigger.CardPlayed;
+            var effect = trigger.FindPropertyRelative("effect");
+            effect.FindPropertyRelative("type").enumValueIndex = (int)CardEffect.Block;
+            effect.FindPropertyRelative("target").enumValueIndex = (int)EffectTarget.Self;
+            effect.FindPropertyRelative("amount").intValue = 2;
+            data.ApplyModifiedPropertiesWithoutUndo(); AssetDatabase.SaveAssets();
+            var run = new PrototypeRun(41, cards, itemDefinitions: new[] { item });
+            Assert.That(run.Equip(2), Is.True);
+            Assert.That(run.Visit(0, 0), Is.True);
+            var restored = PrototypeRun.Restore(JsonUtility.FromJson<RunSaveData>(JsonUtility.ToJson(run.CaptureSave())), cards, null, null);
+            int index = restored.Encounter.Hand.ToList().FindIndex(c => c.Effects.Any(e => e.Type == CardEffect.Damage));
+            Assert.That(index, Is.GreaterThanOrEqualTo(0));
+            Assert.That(restored.Encounter.Play(index), Is.True);
+            Assert.That(restored.Encounter.PlayerBlock, Is.EqualTo(2));
+        }
+
+        [Test]
         public void EquippedItemAppliesAndRestoresAtEncounterEntry()
         {
             var run = new PrototypeRun(41, cards, itemDefinitions: new[] { item });
@@ -69,7 +145,7 @@ namespace Arathos.Tests
             saved.version = 1;
             var loaded = PrototypeRun.Restore(saved, cards, null, null);
             Assert.That(loaded.Inventory.Select(i => i.Name), Is.EqualTo(new[] { "Training Mask", "Training Jacket" }));
-            Assert.That(loaded.CaptureSave().version, Is.EqualTo(3));
+            Assert.That(loaded.CaptureSave().version, Is.EqualTo(4));
         }
 
         [Test]
@@ -124,7 +200,7 @@ namespace Arathos.Tests
             Assert.That(restored.ConsumableAt(0), Is.Null);
             Assert.That(restored.ConsumableAt(1), Is.Null);
             Assert.That(restored.ConsumableAt(2), Is.Null);
-            Assert.That(restored.CaptureSave().version, Is.EqualTo(3));
+            Assert.That(restored.CaptureSave().version, Is.EqualTo(4));
         }
 
         [Test]

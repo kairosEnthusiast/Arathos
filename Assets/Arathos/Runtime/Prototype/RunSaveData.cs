@@ -22,9 +22,16 @@ namespace Arathos.Prototype
     }
 
     [Serializable]
+    public sealed class SavedCardInstance
+    {
+        public string instanceId;
+        public string definitionId;
+    }
+
+    [Serializable]
     public sealed class RunSaveData
     {
-        public int version = 3;
+        public int version = 4;
         public int seed;
         public RunScreen screen;
         public int health;
@@ -38,6 +45,7 @@ namespace Arathos.Prototype
         public int encounterSeed;
         public List<int> randomBounds = new List<int>();
         public List<string> deck = new List<string>();
+        public List<SavedCardInstance> cardInstances = new List<SavedCardInstance>();
         public List<SavedEquipmentItem> items = new List<SavedEquipmentItem>();
         public List<string> activeConsumables = new List<string>();
         public List<string> relics = new List<string>();
@@ -64,7 +72,7 @@ namespace Arathos.Prototype
         {
             string json = File.ReadAllText(path);
             var data = JsonUtility.FromJson<RunSaveData>(json);
-            if (data == null || (data.version != 1 && data.version != 2 && data.version != 3)) throw new InvalidDataException("Save version is missing or unsupported.");
+            if (data == null || data.version < 1 || data.version > 4) throw new InvalidDataException("Save version is missing or unsupported.");
             return data;
         }
     }

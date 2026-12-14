@@ -19,6 +19,7 @@ namespace Arathos.Prototype
         private float rewardStarted;
         private Vector2 pileScroll;
         private Vector2 inventoryScroll;
+        private int selectedUpgrade = -1;
         private int selectedConsumableSlot;
         private bool showRunMenu = true;
         private string saveError;
@@ -159,13 +160,14 @@ namespace Arathos.Prototype
             GUI.enabled = openPile == null;
             if (GUI.Button(new Rect(971, 55, 205, 65), $"DRAW PILE  {encounter.DrawCount}")) { openPile = "Draw pile"; pileScroll = Vector2.zero; }
             if (GUI.Button(new Rect(971, 130, 205, 65), $"DISCARD PILE  {encounter.DiscardCount}")) { openPile = "Discard pile"; pileScroll = Vector2.zero; }
+            if (GUI.Button(new Rect(971, 374, 205, 36), $"EXHAUST PILE  {encounter.ExhaustCount}")) { openPile = "Exhaust pile"; pileScroll = Vector2.zero; }
             Label(new Rect(971, 205, 200, 22), "CONSUMABLES", 14, Color.white);
             for (int i = 0; i < PrototypeRun.ConsumableSlotCount; i++)
             {
                 var item = run.ConsumableAt(i);
                 GUI.enabled = openPile == null && encounter.Result == EncounterResult.Ongoing && item != null;
                 if (GUI.Button(new Rect(971 + i * 69, 232, 65, 50), new GUIContent(item == null ? "Empty" : item.Name, item == null ? "" : ItemInfo(item))))
-                    if (run.UseConsumable(i)) { AfterCombatAction(); break; }
+                    if (run.UseConsumable(i, selectedEnemy)) { AfterCombatAction(); break; }
             }
             GUI.enabled = true;
             if (!string.IsNullOrEmpty(GUI.tooltip)) Label(new Rect(970, 286, 225, 85), GUI.tooltip, 12, Color.white);
@@ -176,7 +178,7 @@ namespace Arathos.Prototype
             for (int i = 0; i < encounter.Hand.Count; i++)
             {
                 CardDefinition card = encounter.Hand[i];
-                GUI.enabled = openPile == null && encounter.Result == EncounterResult.Ongoing && encounter.Energy >= card.Cost;
+                GUI.enabled = openPile == null && encounter.Result == EncounterResult.Ongoing && !card.Unplayable && encounter.Energy >= encounter.HandCost(i);
                 if (i >= handVisuals.Count) break;
                 Rect baseRect = new Rect(handVisuals[i].Position.x, handVisuals[i].Position.y, cardStep - 8, 160);
                 bool hovered = GUI.enabled && new Rect(baseRect.x, baseRect.y - 12, baseRect.width, baseRect.height + 12).Contains(Event.current.mousePosition);
@@ -192,8 +194,8 @@ namespace Arathos.Prototype
                 if (card.Artwork != null) DrawSprite(new Rect(cardRect.x + 6, cardRect.y + 32, cardRect.width - 12, 58), card.Artwork);
                 var cardStyle = new GUIStyle(GUI.skin.label) { alignment = TextAnchor.MiddleCenter, wordWrap = true, fontSize = cardRect.width < 100 ? 10 : 12 };
                 GUI.Label(new Rect(cardRect.x + 4, cardRect.y + 4, cardRect.width - 8, 28), card.DisplayName, cardStyle);
-                GUI.Label(new Rect(cardRect.x + 5, cardRect.y + 92, cardRect.width - 10, 40), card.Description, cardStyle);
-                GUI.Label(new Rect(cardRect.x + 5, cardRect.y + 132, cardRect.width - 10, 22), $"{card.Cost} energy  |  {card.Rarity}", cardStyle);
+                GUI.Label(new Rect(cardRect.x + 5, cardRect.y + 92, cardRect.width - 10, 40), card.Description + (card.Banish ? "\nBanish" : ""), cardStyle);
+                GUI.Label(new Rect(cardRect.x + 5, cardRect.y + 132, cardRect.width - 10, 22), $"{encounter.HandCost(i)} energy  |  {card.Rarity}", cardStyle);
             }
             GUI.enabled = openPile == null && encounter.Result == EncounterResult.Ongoing;
             if (GUI.Button(new Rect(1025, 490, 150, 65), "END TURN")) { encounter.EndTurn(); ResetHandVisuals(); AfterCombatAction(); }
@@ -331,7 +333,12 @@ namespace Arathos.Prototype
             Box(new Rect(300, 65, 600, 570), new Color(0.1f, 0.14f, 0.19f));
             Label(new Rect(330, 85, 400, 35), openPile, 25, Color.white);
             if (GUI.Button(new Rect(770, 85, 100, 35), "CLOSE")) { openPile = null; return; }
-            var cards = openPile == "Run deck" ? run.Deck : openPile == "Draw pile" ? encounter.DrawPile : encounter.DiscardPile;
+            if (openPile == "Run deck" && run.Screen == RunScreen.Map)
+            {
+                if (GUI.Button(new Rect(630, 85, 125, 35), "UPGRADE")) { openPile = "Upgrade cards"; selectedUpgrade = -1; pileScroll = Vector2.zero; }
+                if (openPile == "Upgrade cards") return;
+            }
+            var cards = openPile == "Run deck" ? run.Deck : openPile == "Draw pile" ? encounter.DrawPile : openPile == "Exhaust pile" ? encounter.ExhaustPile : encounter.DiscardPile;
             // Do not reveal the draw order.
             pileScroll = GUI.BeginScrollView(new Rect(330, 140, 540, 465), pileScroll, new Rect(0, 0, 500, Mathf.Max(465, cards.Count * 34)));
             int row = 0;
@@ -339,6 +346,42 @@ namespace Arathos.Prototype
                 GUI.Label(new Rect(5, row++ * 34, 480, 30), $"{card.DisplayName}   |   {card.Description}   |   {card.Cost} energy");
             if (cards.Count == 0) GUI.Label(new Rect(5, 0, 480, 30), "No cards in this pile.");
             GUI.EndScrollView();
+        }
+
+        private void DrawUpgradeCards()
+        {
+            Box(new Rect(0, 0, 1200, 700), new Color(0, 0, 0, 0.75f));
+            Box(new Rect(250, 55, 700, 590), new Color(0.1f, 0.14f, 0.19f));
+            Label(new Rect(280, 75, 430, 30), "UPGRADE CARDS", 25, Color.white);
+            if (GUI.Button(new Rect(810, 75, 110, 35), "BACK")) { openPile = "Run deck"; return; }
+            Label(new Rect(280, 115, 610, 28), "Select a card to preview its upgrade.", 14, Color.white);
+            pileScroll = GUI.BeginScrollView(new Rect(280, 150, 300, 385), pileScroll, new Rect(0, 0, 275, Mathf.Max(385, run.Deck.Count * 42)));
+            for (int i = 0; i < run.Deck.Count; i++)
+            {
+                var card = run.Deck[i];
+                if (GUI.Button(new Rect(0, i * 42, 260, 37), card.DisplayName + (card.UpgradeTo == null ? "  (no upgrade)" : ""))) selectedUpgrade = i;
+            }
+            GUI.EndScrollView();
+            if (selectedUpgrade >= 0 && selectedUpgrade < run.Deck.Count)
+            {
+                var card = run.Deck[selectedUpgrade];
+                var upgrade = card.UpgradeTo;
+                Label(new Rect(605, 155, 300, 35), card.DisplayName, 19, Color.white);
+                Label(new Rect(605, 195, 300, 70), card.Description, 14, Color.white);
+                if (upgrade == null) Label(new Rect(605, 275, 300, 70), "No upgrade has been defined yet.", 14, Color.white);
+                else
+                {
+                    Label(new Rect(605, 275, 300, 35), "UPGRADES TO " + upgrade.DisplayName, 16, Color.white);
+                    Label(new Rect(605, 315, 300, 85), upgrade.Description, 14, Color.white);
+                    Label(new Rect(605, 405, 300, 30), $"Energy {card.Cost}  >  {upgrade.Cost}", 14, Color.white);
+                    if (GUI.Button(new Rect(605, 465, 245, 50), "UPGRADE THIS COPY"))
+                    {
+                        if (run.UpgradeCard(selectedUpgrade)) { SaveCheckpoint(); selectedUpgrade = -1; }
+                        else saveError = "Upgrade unavailable. The upgrade must be in the player card catalogue.";
+                    }
+                }
+            }
+            DrawSaveError();
         }
 
         private void DrawReward()
@@ -399,6 +442,7 @@ namespace Arathos.Prototype
             }
             GUI.enabled = true;
             if (openPile == "Run deck") DrawPile();
+            else if (openPile == "Upgrade cards") DrawUpgradeCards();
             DrawSaveError();
         }
 

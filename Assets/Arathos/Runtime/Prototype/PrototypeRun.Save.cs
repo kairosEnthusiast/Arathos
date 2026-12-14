@@ -41,7 +41,14 @@ namespace Arathos.Prototype
                     if (definition != null && definition.PersistentId == data.encounterId) matches++;
                 if (matches != 1) throw new InvalidDataException("The selected encounter has a duplicated or missing persistent ID.");
             }
-            foreach (var card in deck) data.deck.Add(card.PersistentId);
+            if (deck.Count != cardInstanceIds.Count) throw new InvalidDataException("Card instance data is inconsistent.");
+            var uniqueCardIds = new HashSet<string>();
+            for (int i = 0; i < deck.Count; i++)
+            {
+                if (string.IsNullOrWhiteSpace(cardInstanceIds[i]) || !uniqueCardIds.Add(cardInstanceIds[i])) throw new InvalidDataException("Card instance IDs are missing or duplicated.");
+                data.deck.Add(deck[i].PersistentId);
+                data.cardInstances.Add(new SavedCardInstance { instanceId = cardInstanceIds[i], definitionId = deck[i].PersistentId });
+            }
             data.randomBounds.AddRange(randomBounds);
             foreach (var item in inventory) data.items.Add(SaveItem(item, false, itemIndex));
             foreach (var pair in equipment) data.items.Add(SaveItem(pair.Value, true, itemIndex));
@@ -61,12 +68,12 @@ namespace Arathos.Prototype
 
         public static PrototypeRun Restore(RunSaveData data, IEnumerable<CardDefinition> cards, BiomeDefinition[] routeBiomes, IEnumerable<EncounterDefinition> encounterDefinitions)
         {
-            if (data == null || (data.version != 1 && data.version != 2 && data.version != 3)) throw new InvalidDataException("Save version is missing or unsupported.");
+            if (data == null || data.version < 1 || data.version > 4) throw new InvalidDataException("Save version is missing or unsupported.");
             if (!Enum.IsDefined(typeof(RunScreen), data.screen) || data.health < 1 || data.money < 0 || data.rewardMoney < 0 || data.rewardMoney > data.money || data.mapRow < -1 || data.mapRow > 2 || data.mapColumn < -1 || data.mapColumn > 3)
                 throw new InvalidDataException("Save contains invalid run values.");
             if ((data.mapRow == -1 && data.mapColumn != -1) || (data.mapRow >= 0 && data.mapColumn < 0) || (data.mapRow == 2 && data.mapColumn > 1) || ((data.screen == RunScreen.Combat || data.screen == RunScreen.Reward) && data.mapRow < 0) || (data.screen == RunScreen.Map && data.mapRow == 2) || (data.screen == RunScreen.Complete && data.mapRow != 2))
                 throw new InvalidDataException("Save contains an invalid location.");
-            if (cards == null || data.deck == null || data.deck.Count == 0 || data.items == null || data.relics == null || data.buckets == null || data.randomBounds == null || data.randomBounds.Count > 1000000)
+            if (cards == null || data.deck == null || data.items == null || data.relics == null || data.buckets == null || data.randomBounds == null || data.randomBounds.Count > 1000000)
                 throw new InvalidDataException("Save is missing run data.");
             var cardList = new List<CardDefinition>(cards);
             var index = BuildCardIndex(cardList);
@@ -77,8 +84,20 @@ namespace Arathos.Prototype
                 if (bound < 0) throw new InvalidDataException("Save contains invalid random state.");
                 if (bound == 0) run.NextSeed(); else run.NextChoice(bound);
             }
-            run.deck.Clear();
-            foreach (string id in data.deck) run.deck.Add(ResolveCard(index, id));
+            run.deck.Clear(); run.cardInstanceIds.Clear();
+            if (data.version < 4)
+                foreach (string id in data.deck) run.AddCardCopy(ResolveCard(index, id));
+            else
+            {
+                if (data.cardInstances == null || data.cardInstances.Count != data.deck.Count) throw new InvalidDataException("Save contains invalid card instances.");
+                var ids = new HashSet<string>();
+                for (int i = 0; i < data.cardInstances.Count; i++)
+                {
+                    var copy = data.cardInstances[i];
+                    if (copy == null || string.IsNullOrWhiteSpace(copy.instanceId) || !ids.Add(copy.instanceId) || copy.definitionId != data.deck[i]) throw new InvalidDataException("Save contains invalid or duplicated card instances.");
+                    run.deck.Add(ResolveCard(index, copy.definitionId)); run.cardInstanceIds.Add(copy.instanceId);
+                }
+            }
             run.inventory.Clear(); run.equipment.Clear();
             foreach (var item in data.items)
             {

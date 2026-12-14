@@ -1,0 +1,28 @@
+%YAML 1.1
+%TAG !u! tag:unity3d.com,2011:
+--- !u!114 &11400000
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 0}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: 61caace3af863e042befd76cb14ba0fa, type: 3}
+  m_Name: "Smoke Charge"
+  m_EditorClassIdentifier: 
+  persistentId: d3c1245c16cc57af84105e8895e59b3f
+  displayName: "Smoke Charge"
+  placeholder: 1
+  description: "Prototype consumable."
+  artwork: {fileID: 0}
+  kind: 1
+  slot: 0
+  maxHealthBonus: 0
+  startingCopies: 0
+  combatStartEffects: []
+  useEffects:
+  - type: 2
+    amount: 2
+    target: 1

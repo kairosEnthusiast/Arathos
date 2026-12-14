@@ -8,13 +8,17 @@ The game saves after starting a run, entering an encounter, completing a battle,
 
 Card and encounter assets have serialized persistent IDs. Renaming or moving an asset preserves the ID; duplicating an asset may duplicate its ID and cause saving to fail until the duplicate is replaced with a newly created asset. Missing or duplicate IDs and unsupported save versions cause an error rather than silently dropping data. Do not edit the hidden IDs on assets referenced by existing saves.
 
-Version 3 saves authored items and the three active consumable slots by stable item ID; version 1 and 2 saves load with empty active slots. Version 1 placeholder names and slots are retained. Missing, duplicate or slot-changed item definitions cause a load error instead of silently losing an item. Relics are stored as IDs only. Future persistent run state must be explicitly added to the save schema, validation and tests; it is not captured automatically.
+Version 4 assigns a stable ID to each run deck copy; versions 1 to 3 migrate their card definitions to separate copies. Authored items and the three active consumable slots use stable item IDs; version 1 and 2 saves load with empty active slots. Version 1 placeholder names and slots are retained. Missing, duplicate or slot-changed definitions cause a load error instead of silently losing data. Relics are stored as IDs only. Future persistent run state must be explicitly added to the save schema, validation and tests; it is not captured automatically.
 
 ## Inventory
 
 Open Inventory from the map's upper right. The prototype screen shows money, a paper doll, bag, three active consumable slots and stored relic IDs. Click a bag equipment item to equip it; click an occupied equipment slot to remove it. Select a consumable slot, then click a bag consumable to assign or replace it; X returns it to the bag. Equipment and consumables can only be rearranged on the map. Combat shows the active consumables, which can be used once; other bag items cannot be used. The original two items are placeholders; see `Docs/ITEM_AUTHORING.md`. The bag is scrollable and has no capacity limit. Changes save immediately.
 
 If combat is restarted or reloaded, the encounter-entry checkpoint restores active consumables used during the interrupted attempt. After victory, the reward checkpoint records the remaining consumables.
+
+Equipment-granted cards are mixed into the ordinary combat deck before it is shuffled. Reloading or restarting reconstructs the same opening hand and draw order from the saved encounter seed, provided the deck, equipment definitions and shuffle implementation have not changed. The actual shuffled order is not serialized; changes to game content or shuffle logic may change the result across versions.
+
+Cards with Banish are removed from the run when their use is committed at victory. Reloading or restarting combat restores the entry deck. Banish can leave a run deck empty; that state can be saved and loaded.
 
 ## Enemy rewards and deck style
 

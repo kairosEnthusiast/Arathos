@@ -48,8 +48,11 @@ namespace Arathos.Editor
         public override void OnInspectorGUI()
         {
             EditorGUILayout.HelpBox("Set starting copies and Lootable separately. Empty Biomes means every biome. Add Effects in the order they resolve.", MessageType.Info);
+            EditorGUILayout.HelpBox("Effects can have a condition and repeat count. Power cards register Triggered Effects after they are played. Trigger targets must be Self or All Enemies.", MessageType.Info);
+            EditorGUILayout.HelpBox("Banish permanently removes the played copy after victory. Restarting an interrupted encounter restores the entry deck.", MessageType.Info);
             DrawDefaultInspector();
             var card = (CardDefinition)target;
+            if (card.Placeholder) EditorGUILayout.HelpBox("Placeholder content: review and replace before release. Card Set is authoring metadata; class-specific rewards are not implemented yet.", MessageType.Warning);
             if (string.IsNullOrWhiteSpace(card.DisplayName)) EditorGUILayout.HelpBox("Give this card a display name.", MessageType.Warning);
             if (card.Effects.Count == 0) EditorGUILayout.HelpBox("This card has no effects.", MessageType.Warning);
             foreach (var effect in card.Effects)

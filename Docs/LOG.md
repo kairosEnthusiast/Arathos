@@ -476,3 +476,202 @@
 - In Unity create an item, set Kind to Consumable, add Use Effects and set Starting Copies above zero to test it in a new run. Assign it from the map inventory before entering combat; see Docs/ITEM_AUTHORING.md.
 - Unity compiled and all 41 EditMode tests passed, including slot locking, encounter-entry restoration, older-save migration, item use and victory persistence. Manual UI interaction still needs verification. No commit was made.
 
+## Overview
+- Date: 2026-12-13
+- Prompt: 18
+- Reviewed prototype readiness, indexed reference effects and added tagged original starter cards and items for adaptation. The game is not mechanically complete or publication-ready.
+
+## Mechanical Changes
+- Added 24 original placeholder cards in Mutant, Agent and General sets and 12 original placeholder equipment/consumable items. They are outside the live catalogues and do not affect existing runs or rewards.
+- Card set and placeholder fields are authoring metadata; class selection and set-specific rewards are not implemented. The user confirmed that combat reloads should restore encounter-entry consumables and keep equipment locked until the map.
+
+## Architectural Changes
+- CardDefinition now exposes a set and placeholder marker; ItemDefinition exposes a placeholder marker. All starter assets also carry a Unity Placeholder label and are grouped under Assets/Arathos/Placeholders.
+- Docs/EFFECTS_REFERENCE.md indexes 260 reference status names and distinguishes the existing prototype effects from unsupported or unverified behavior. Docs/PLACEHOLDER_CONTENT.md covers research, limitations and asset activation. Architecture, plan and flags were updated.
+
+## Questions
+- Should equipment maximum-HP changes adjust current HP as implemented?
+- What should final rarity weights, build tags, item/relic rules and shop economy be?
+
+## Recommendations for Next Steps
+- The complete STS2 card collections and KOTC items were not reproduced; the original starter assets are an incomplete alternative. Complete the missing card and item behavior, class selection and content authoring before implementing authored reward buckets and shops.
+- Reminder: author actual reward buckets by hand in a script or data assets, with rarity and synergy tags. Consider tracking cards actually played as well as deck composition.
+- Validate effect timing, implement exhaust/retain and event-driven rules, add art and conduct full release testing.
+
+## Troubleshooting
+- Search Unity for l:Placeholder or open Assets/Arathos/Placeholders. Move an asset into the corresponding Resources catalogue and configure starting copies or reward eligibility before testing it. Deleting assets referenced by a save can prevent that save loading.
+- Unity compiled and all 42 EditMode tests passed, including placeholder labels, unique IDs and separation from live rewards. Individual placeholder cards and items have not been manually playtested. No commit was made.
+
+## Overview
+- Date: 2026-12-13
+- Prompt: 19
+- Began numerical reference inventories for STS2 cards and KOTC items after the user clarified that art, descriptions and flavor are not needed.
+
+## Mechanical Changes
+- None. The CSV research inventories are not playable cards or items and do not alter rewards.
+
+## Architectural Changes
+- Added partial reference balance CSVs and documented their source, limitations and required verification. See Docs/PLACEHOLDER_CONTENT.md and Docs/FLAGS.md.
+
+## Questions
+- Should equipment maximum-HP changes adjust current HP as implemented?
+- What should final rarity weights, build tags, item/relic rules and shop economy be?
+
+## Recommendations for Next Steps
+- Manually verify reference versions, costs, numeric effects, timing, conditions and item variants; create tagged playable assets and implement or explicitly flag unsupported effects. The requested full catalogue is not complete.
+- Reminder: hand-author reward buckets with rarity and synergy tags after the card sets are ready, then build shops.
+
+## Troubleshooting
+- The card inventory has 281 rows and the item inventory 240; automated extraction recognizes only a few patterns and may miss or misrepresent conditions and variants. Blank values are unknown, not zero. Source card data may not match the user's v0.107.1 build.
+- The referenced local game directory was not available. No Unity gameplay code changed and no tests were run. No commit was made.
+
+## Overview
+- Date: 2026-12-13
+- Prompt: 20
+- Added initial player card lifecycle keywords and researched a design for the remaining requested card and item systems. The request is not complete.
+
+## Mechanical Changes
+- Player cards support Exhaust, Retain, Ethereal, Innate and Unplayable. Exhausted cards move to an inspectable combat pile and return next encounter; Ethereal takes precedence over Retain. Innate cards are prioritized in the opening draw, subject to the existing ten-card hand limit.
+- Card Type is editable metadata only. Enemy keyword handling and power-specific behavior are not implemented.
+
+## Architectural Changes
+- Encounter owns a temporary exhaust pile and card definitions contain keyword flags and card type. The run deck and save schema are unchanged.
+- Docs/CARD_SYSTEM_DESIGN.md recommends per-copy identity, temporary combat state, explicit event triggers, item ownership and versioned save migration for the remaining features.
+
+## Questions
+- Should equipment maximum-HP changes adjust current HP as implemented?
+- How should more than ten Innate cards in the opening hand be handled?
+
+## Recommendations for Next Steps
+- Implement and test per-copy run state and save migration before permanent banish, upgrades and persistent card creation. Then add temporary costs, conditional/repeated effects, powers and item event triggers.
+- Reminder: hand-author reward buckets with rarity and synergy tags after the card sets are ready, then build shops.
+
+## Troubleshooting
+- Unity compiled and all 45 EditMode tests passed, including exhaust reset, retain/ethereal precedence, unplayable and innate. Manual UI verification remains.
+- Banish, upgrades, card generation, temporary costs, conditions, repeated effects, ongoing powers and item interactions are not implemented. No commit was made.
+
+## Overview
+- Date: 2026-12-13
+- Prompt: 21
+- Continued the card systems with basic conditional and repeated effects, combat-scoped powers and equipment triggers. The broader request remains incomplete.
+
+## Mechanical Changes
+- Effects can check target Weakness, Vulnerable, Poison or target/source health percentage and repeat separately. Power cards can register effects for turn start, card played and card exhausted. Equipped items can register the same triggers.
+- Triggered effects target the player or all enemies and resolve in registration order. A power registers after its own play. Equipment triggers are recreated from the encounter-entry checkpoint.
+
+## Architectural Changes
+- Added typed conditions, repeat counts, a limited combat event dispatcher, power tracking and item trigger definitions. Existing effect entries default to unconditional single resolution. See Docs/ARCHITECTURE.md and Docs/CARD_AUTHORING.md.
+
+## Questions
+- Should equipment maximum-HP changes adjust current HP as implemented?
+- How should more than ten Innate cards in the opening hand be handled?
+
+## Recommendations for Next Steps
+- Implement per-copy run state and save migration before permanent banish, upgrades and persistent card creation. Temporary costs, expanded conditions/events, enemy power support and equipment-granted cards also remain.
+- Reminder: hand-author reward buckets with rarity and synergy tags after the card sets are ready, then build shops.
+
+## Troubleshooting
+- Unity compiled and all 48 EditMode tests passed, including conditional repeated damage, power registration order and item trigger checkpoint restoration. Manual editor and gameplay verification remains.
+- Triggers currently support only turn start, card played and card exhausted, without nested event dispatch. No commit was made.
+
+## Overview
+- Date: 2026-12-13
+- Prompt: 22
+- Continued card systems with per-copy run IDs, version 4 saves, run-level upgrade and banish operations, combat-only card generation and a one-turn hand discount. The overall request remains incomplete.
+
+## Mechanical Changes
+- Individual map deck copies can be upgraded to a configured catalogue definition or permanently removed through run operations; no player controls or combat effects invoke these operations yet.
+- Card effects can create temporary copies in hand, draw or discard piles, or discount the current hand until the next turn. Cards drawn later are not discounted. Combat-only generated cards do not enter the run deck.
+
+## Architectural Changes
+- Run decks now track unique copy IDs and save version 4 migrates version 1–3 decks. Validation rejects missing, duplicate or inconsistent IDs. Combat piles still hold shared card definitions, so run identity is not yet available during combat.
+- Hand costs are tracked per hand position and travel with reordering. See Docs/ARCHITECTURE.md and Docs/CARD_SYSTEM_DESIGN.md.
+
+## Questions
+- Should equipment maximum-HP changes adjust current HP as implemented?
+- How should more than ten Innate cards in the opening hand be handled?
+
+## Recommendations for Next Steps
+- Complete per-copy identity through combat and add player-facing or effect-driven upgrade and banish, persistent generation, broader temporary costs, expanded event/condition support and item-granted cards.
+- Reminder: hand-author reward buckets with rarity and synergy tags after the card sets are ready, then build shops.
+
+## Troubleshooting
+- Unity compiled and all 52 EditMode tests passed, including version 3 migration, distinct-copy upgrades and removal, combat-only creation and temporary discount expiry. Manual gameplay verification remains.
+- Upgrade/banish are not yet exposed to players; enemy generation, enemy powers, trigger recursion and additional item interactions remain. No commit was made.
+
+## Overview
+- Date: 2026-12-13
+- Prompt: 23
+- Added developer-assigned single-use Banish and confirmed permanent card creation is not currently needed.
+
+## Mechanical Changes
+- Playing a Banish card removes that exact copy from combat; victory commits its permanent removal from the run deck. Restarting or reloading an encounter restores its entry deck.
+- Map event code can remove a selected deck copy using BanishCard; event UI does not yet exist. Generated combat-only cards marked Banish disappear without removing a permanent copy. Empty run decks can be saved and loaded.
+
+## Architectural Changes
+- Encounter draw, discard and hand track run copy IDs alongside card definitions. Generated cards have no run ID. Banish-on-play records the ID and the run removes it on victory; existing version 4 saves already store the needed IDs.
+- Updated authoring, saving, architecture, flags and plan documents.
+
+## Questions
+- Should equipment maximum-HP changes adjust current HP as implemented?
+- How should more than ten Innate cards in the opening hand be handled?
+
+## Recommendations for Next Steps
+- Add event selection UI, card upgrade interactions, broader temporary costs, expanded conditions/events, enemy power support and equipment-granted cards.
+- Reminder: hand-author reward buckets with rarity and synergy tags after the card sets are ready, then build shops.
+
+## Troubleshooting
+- Enable Banish in the card Inspector. Unity compiled and all 55 EditMode tests passed, including individual-copy removal, checkpoint restore, generated cards and empty-deck saves. Manual gameplay verification remains.
+- No commit was made.
+
+## Overview
+- Date: 2026-12-14
+- Prompt: 24
+- Added a map upgrade interface and continued item and enemy card foundations. Actual upgrade definitions are deferred until near completion as requested.
+
+## Mechanical Changes
+- From the map, open Deck then Upgrade, select a card copy, preview its linked upgrade and confirm. The prototype upgrade is free; no actual upgrade definitions were added.
+- Equipment can grant temporary cards to combat; equipped item definitions reconstruct them on encounter reload. Active consumables can target a selected enemy.
+- Enemy cards now support Exhaust, Retain, Ethereal, Innate, Unplayable and combat-only Banish; enemy powers and card creation remain unsupported.
+
+## Architectural Changes
+- Upgrade UI uses existing run-copy upgrade and checkpoint saving. Equipment-granted cards are combat-only with no run-deck ID, so they cannot remove a permanent card when banished. See Docs/ARCHITECTURE.md, Docs/CARD_AUTHORING.md and Docs/ITEM_AUTHORING.md.
+
+## Questions
+- Should equipment maximum-HP changes adjust current HP as implemented?
+- How should more than ten Innate cards in the opening hand be handled?
+- What should final upgrade access and costs be? Upgrades are currently free in the prototype.
+
+## Recommendations for Next Steps
+- Continue broader temporary costs, conditions/events, enemy powers, item set effects and event selection UI. Defer specific upgrade definitions until near completion.
+- Reminder: hand-author reward buckets with rarity and synergy tags after the card sets are ready, then build shops.
+
+## Troubleshooting
+- Unity compiled and all 58 EditMode tests passed, including equipment-granted cards across checkpoint restore, targeted consumables and enemy card exhaustion. The upgrade screen and pointer interaction still need manual verification.
+- No commit was made.
+
+## Overview
+- Date: 2026-12-14
+- Prompt: 25
+- Flagged the requested upgrade UI access change and verified equipment-card shuffle and encounter reload behavior.
+
+## Mechanical Changes
+- No production gameplay change. Equipment cards already join the ordinary combat deck before shuffle and draw.
+- The current free map upgrade button remains temporarily. The requested future behavior is to open the interface only when called by a battle effect or event.
+
+## Architectural Changes
+- Added a regression assertion that encounter reload restores the opening hand, copy IDs and remaining draw order with equipped cards. The encounter seed reconstructs the order; the order itself is not serialized. See Docs/SAVING_AND_REWARDS.md.
+
+## Questions
+- Should equipment maximum-HP changes adjust current HP as implemented?
+- How should more than ten Innate cards in the opening hand be handled?
+- What should upgrade costs and battle/event invocation rules be?
+
+## Recommendations for Next Steps
+- Implement explicit event or battle upgrade calls, then remove unrestricted map access. Continue enemy powers, broader combat triggers and equipment set effects.
+- Reminder: hand-author reward buckets after card sets are ready, then build shops.
+
+## Troubleshooting
+- Unity compiled and the targeted equipment-card checkpoint test passed. The previous full suite had 58 passing tests; it was not rerun for this documentation and test-only change.
+- The same shuffle is reconstructed while deck, equipment assets and shuffle logic are unchanged; cross-version order is not guaranteed. No commit was made.
+
