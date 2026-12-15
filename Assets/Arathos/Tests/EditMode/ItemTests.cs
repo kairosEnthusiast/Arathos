@@ -41,6 +41,78 @@ namespace Arathos.Tests
         [TearDown] public void TearDown() { if (item != null) AssetDatabase.DeleteAsset(Path); }
 
         [Test]
+        public void SetMaximumHealthSurvivesCheckpointRestore()
+        {
+            const string setPath = Folder + "/ItemSetTestTemporary.asset";
+            const string secondPath = Folder + "/SecondItemTestTemporary.asset";
+            Assert.That(AssetDatabase.LoadMainAssetAtPath(setPath), Is.Null);
+            Assert.That(AssetDatabase.LoadMainAssetAtPath(secondPath), Is.Null);
+            var set = ScriptableObject.CreateInstance<ItemSetDefinition>();
+            var second = Object.Instantiate(item);
+            try
+            {
+                AssetDatabase.CreateAsset(set, setPath);
+                var data = new SerializedObject(set); var bonuses = data.FindProperty("bonuses"); bonuses.arraySize = 1;
+                bonuses.GetArrayElementAtIndex(0).FindPropertyRelative("requiredPieces").intValue = 2;
+                bonuses.GetArrayElementAtIndex(0).FindPropertyRelative("maxHealthBonus").intValue = 5;
+                data.ApplyModifiedPropertiesWithoutUndo();
+                EditorUtility.SetDirty(set); AssetDatabase.SaveAssets();
+                data = new SerializedObject(item); data.FindProperty("equipmentSet").objectReferenceValue = set; data.ApplyModifiedPropertiesWithoutUndo();
+                EditorUtility.SetDirty(item); AssetDatabase.SaveAssets();
+                data = new SerializedObject(second); data.FindProperty("persistentId").stringValue = System.Guid.NewGuid().ToString("N");
+                data.FindProperty("displayName").stringValue = "Test Helmet"; data.FindProperty("slot").enumValueIndex = (int)EquipmentSlot.Head;
+                data.FindProperty("equipmentSet").objectReferenceValue = set; data.ApplyModifiedPropertiesWithoutUndo();
+                AssetDatabase.CreateAsset(second, secondPath); AssetDatabase.SaveAssets();
+                Assert.That(item.EquipmentSet, Is.SameAs(set));
+                Assert.That(second.EquipmentSet, Is.SameAs(set));
+                Assert.That(set.Bonuses[0].MaxHealthBonus, Is.EqualTo(5));
+                var run = new PrototypeRun(41, cards, itemDefinitions: new[] { item, second });
+                Assert.That(run.Equip(2), Is.True); Assert.That(run.Equip(2), Is.True);
+                Assert.That(run.Equipped(EquipmentSlot.Body).Definition, Is.SameAs(item));
+                Assert.That(run.Equipped(EquipmentSlot.Head).Definition, Is.SameAs(second));
+                Assert.That(run.PlayerMaxHealth, Is.EqualTo(75), "Both equipped pieces should activate the set before saving.");
+                var restored = PrototypeRun.Restore(JsonUtility.FromJson<RunSaveData>(JsonUtility.ToJson(run.CaptureSave())), cards, null, null);
+                Assert.That(restored.PlayerMaxHealth, Is.EqualTo(75));
+                Assert.That(restored.PlayerHealth, Is.EqualTo(75));
+                Assert.That(restored.Visit(0, 0), Is.True);
+                Assert.That(restored.Encounter.Player.MaxHealth, Is.EqualTo(75));
+            }
+            finally { AssetDatabase.DeleteAsset(secondPath); AssetDatabase.DeleteAsset(setPath); }
+        }
+
+        [Test]
+        public void EquipmentSetBonusRequiresThresholdAndStacksWithItemEffects()
+        {
+            var set = ScriptableObject.CreateInstance<ItemSetDefinition>();
+            var first = Object.Instantiate(item);
+            var second = Object.Instantiate(item);
+            try
+            {
+                var data = new SerializedObject(set);
+                var bonuses = data.FindProperty("bonuses"); bonuses.arraySize = 1;
+                var bonus = bonuses.GetArrayElementAtIndex(0);
+                bonus.FindPropertyRelative("requiredPieces").intValue = 2;
+                bonus.FindPropertyRelative("maxHealthBonus").intValue = 5;
+                var effects = bonus.FindPropertyRelative("combatStartEffects"); effects.arraySize = 1;
+                effects.GetArrayElementAtIndex(0).FindPropertyRelative("type").enumValueIndex = (int)CardEffect.Strength;
+                effects.GetArrayElementAtIndex(0).FindPropertyRelative("amount").intValue = 2;
+                data.ApplyModifiedPropertiesWithoutUndo();
+                data = new SerializedObject(first); data.FindProperty("equipmentSet").objectReferenceValue = set; data.ApplyModifiedPropertiesWithoutUndo();
+                data = new SerializedObject(second); data.FindProperty("equipmentSet").objectReferenceValue = set; data.FindProperty("slot").enumValueIndex = (int)EquipmentSlot.Head; data.ApplyModifiedPropertiesWithoutUndo();
+                var one = new PrototypeRun(41, cards, itemDefinitions: new[] { first });
+                Assert.That(one.Equip(2), Is.True); Assert.That(one.Visit(0, 0), Is.True);
+                Assert.That(one.PlayerMaxHealth, Is.EqualTo(60));
+                Assert.That(one.Encounter.Player.Strength, Is.EqualTo(3));
+                var two = new PrototypeRun(41, cards, itemDefinitions: new[] { first, second });
+                Assert.That(two.Equip(2), Is.True); Assert.That(two.Equip(2), Is.True); Assert.That(two.Visit(0, 0), Is.True);
+                Assert.That(two.PlayerMaxHealth, Is.EqualTo(75));
+                Assert.That(two.PlayerHealth, Is.EqualTo(75));
+                Assert.That(two.Encounter.Player.Strength, Is.EqualTo(8));
+            }
+            finally { Object.DestroyImmediate(first); Object.DestroyImmediate(second); Object.DestroyImmediate(set); }
+        }
+
+        [Test]
         public void ConsumableCanTargetOnlySelectedEnemyAndRejectInvalidTargets()
         {
             var data = new SerializedObject(item);

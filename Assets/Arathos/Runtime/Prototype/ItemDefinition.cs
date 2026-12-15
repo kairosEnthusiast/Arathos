@@ -37,6 +37,7 @@ namespace Arathos.Prototype
         [SerializeField, TextArea] private string description;
         [SerializeField] private Sprite artwork;
         [SerializeField] private ItemKind kind;
+        [SerializeField] private ItemSetDefinition equipmentSet;
         [SerializeField] private EquipmentSlot slot;
         [SerializeField, Min(0)] private int maxHealthBonus;
         [SerializeField, Min(0)] private int startingCopies;
@@ -50,6 +51,7 @@ namespace Arathos.Prototype
         public string Description => description;
         public Sprite Artwork => artwork;
         public ItemKind Kind => kind;
+        public ItemSetDefinition EquipmentSet => equipmentSet;
         public EquipmentSlot Slot => slot;
         public int MaxHealthBonus => maxHealthBonus;
         public int StartingCopies => startingCopies;

@@ -35,6 +35,8 @@ namespace Arathos.Prototype
         internal readonly List<CardDefinition> CardExhaust = new List<CardDefinition>();
         internal readonly List<CardDefinition> CardHand = new List<CardDefinition>();
         internal readonly List<CardDefinition> Planned = new List<CardDefinition>();
+        internal readonly List<CardDefinition> ActivePowers = new List<CardDefinition>();
+        internal readonly List<TriggeredEffect> Triggers = new List<TriggeredEffect>();
         internal readonly Dictionary<CardDefinition, int> LastUsedTurn = new Dictionary<CardDefinition, int>();
         internal CardDefinition PreviousCard;
         internal int ConsecutiveUses;
@@ -54,10 +56,24 @@ namespace Arathos.Prototype
         private readonly List<string> drawIds = new List<string>();
         private readonly List<string> discardIds = new List<string>();
         private readonly List<string> handIds = new List<string>();
+        private readonly HashSet<string> runOwnedIds = new HashSet<string>();
+        private readonly Dictionary<string, int> combatCosts = new Dictionary<string, int>();
         private readonly List<string> banishedIds = new List<string>();
         private readonly List<CardDefinition> playerExhaust = new List<CardDefinition>();
+        private readonly List<string> exhaustIds = new List<string>();
         private readonly List<CardDefinition> activePowers = new List<CardDefinition>();
         private readonly List<TriggeredEffect> combatTriggers = new List<TriggeredEffect>();
+        private readonly HashSet<Combatant> reportedDefeatedEnemies = new HashSet<Combatant>();
+        private bool dispatchingTrigger;
+        private readonly Queue<(CombatTrigger trigger, CardDefinition card)> pendingTriggers = new Queue<(CombatTrigger, CardDefinition)>();
+        private CardDefinition resolvingCard;
+        private int resolvingEffectIndex, resolvingTarget;
+        private IReadOnlyCollection<int> resolvingTargets;
+        public bool HasPendingChoice { get; private set; }
+        public CardEffect PendingChoiceType => resolvingCard.Effects[resolvingEffectIndex].Type;
+        public int PendingChoiceCount => Math.Min(ChoiceCards(PendingChoiceType).Count, IsHandChoice(PendingChoiceType) ? int.MaxValue : Math.Max(0, 10 - hand.Count));
+        public int PendingChoiceRequired => Math.Min(PendingChoiceCount, resolvingCard.Effects[resolvingEffectIndex].SelectionCount);
+        private const int MaxTriggerEventsPerChain = 256;
         private readonly List<CardDefinition> hand = new List<CardDefinition>();
         private readonly List<int> handCosts = new List<int>();
         private readonly List<Combatant> enemies = new List<Combatant>();
@@ -65,6 +81,7 @@ namespace Arathos.Prototype
         private readonly IReadOnlyList<Combatant> enemyView;
         private int turn = 1;
         private int playerAttacksThisTurn;
+        private int playerCardsThisTurn;
         private int playerAttacksLastTurn;
         public const int PlayerMaxHealth = 50;
         public Combatant Player { get; }
@@ -87,7 +104,7 @@ namespace Arathos.Prototype
         public IReadOnlyList<CardDefinition> ExhaustPile => playerExhaust.AsReadOnly();
         public IReadOnlyList<CardDefinition> ActivePowers => activePowers.AsReadOnly();
         public IReadOnlyList<string> BanishedInstanceIds => banishedIds.AsReadOnly();
-        public string HandInstanceId(int index) => handIds[index];
+        public string HandInstanceId(int index) => runOwnedIds.Contains(handIds[index]) ? handIds[index] : null;
         public Move EnemyIntent => enemies[0].Intent;
         public EncounterResult Result { get; private set; }
         public string Message { get; private set; }
@@ -106,7 +123,13 @@ namespace Arathos.Prototype
             else for (int i = 0; i < playerDraw.Count; i++) drawIds.Add(Guid.NewGuid().ToString("N"));
             var uniqueRunIds = new HashSet<string>();
             if (drawIds.Count != playerDraw.Count) throw new ArgumentException("Card instance IDs do not match the deck.", nameof(instanceIds));
-            foreach (var id in drawIds) if (id != null && (string.IsNullOrWhiteSpace(id) || !uniqueRunIds.Add(id))) throw new ArgumentException("Card instance IDs are invalid or duplicated.", nameof(instanceIds));
+            for (int i = 0; i < drawIds.Count; i++)
+            {
+                var id = drawIds[i];
+                if (id == null) { drawIds[i] = NewTemporaryCardId(); continue; }
+                if (string.IsNullOrWhiteSpace(id) || !uniqueRunIds.Add(id)) throw new ArgumentException("Card instance IDs are invalid or duplicated.", nameof(instanceIds));
+                runOwnedIds.Add(id);
+            }
             if (spawns == null || spawns.Count == 0) enemies.Add(new Combatant(enemyName, enemyMaxHealth));
             else foreach (var spawn in spawns) { if (spawn == null) throw new ArgumentException("Missing enemy spawn.", nameof(spawns)); enemies.Add(new Combatant(spawn.Name, spawn.Health) { Definition = spawn.Enemy }); }
             foreach (var enemy in enemies)
@@ -152,20 +175,49 @@ namespace Arathos.Prototype
             Message = "The kaiju approaches. Play cards, then end your turn.";
         }
 
-        public bool Play(int index, int targetIndex = 0, IReadOnlyCollection<int> selectedTargets = null)
+        public static bool IsHandChoice(CardEffect type) => type == CardEffect.ChooseDiscardHand || type == CardEffect.ChooseExhaustHand || type == CardEffect.ChooseDiscountHand || type == CardEffect.ChooseIncreaseHandCost || type == CardEffect.ChooseDiscountCombat || type == CardEffect.ChooseIncreaseCostCombat;
+        public static bool IsChoiceEffect(CardEffect type) => IsHandChoice(type) || type == CardEffect.ChooseRetrieveDiscard || type == CardEffect.ChooseRetrieveExhaust;
+        private static bool IsPlayerPileEffect(CardEffect type) => type == CardEffect.DiscountHandThisTurn || type == CardEffect.IncreaseHandCostThisTurn || type == CardEffect.RetrieveDiscardTop || type == CardEffect.RetrieveExhaustTop || type == CardEffect.ShuffleDiscardIntoDraw || type == CardEffect.DiscardDrawTop || type == CardEffect.MoveDiscardTopToDraw;
+        public IReadOnlyList<CardDefinition> ChoiceCards(CardEffect type) => IsHandChoice(type) ? Hand : type == CardEffect.ChooseRetrieveDiscard ? DiscardPile : ExhaustPile;
+
+        public bool Play(int index, int targetIndex = 0, IReadOnlyCollection<int> selectedTargets = null, int chosenCardIndex = -1, IReadOnlyCollection<int> chosenCardIndices = null)
         {
-            if (Result != EncounterResult.Ongoing || index < 0 || index >= hand.Count) return false;
+            if (HasPendingChoice || Result != EncounterResult.Ongoing || index < 0 || index >= hand.Count) return false;
             CardDefinition card = hand[index];
+            int choices = 0; CardEffect choiceType = default;
+            var chosen = new List<int>();
+            foreach (var effect in card.Effects) if (IsChoiceEffect(effect.Type))
+            {
+                choices++;
+                if (effect.RepeatCount != 1 || (effect.Target != EffectTarget.Self && effect.Target != EffectTarget.Automatic) || card.Type == CardType.Power)
+                { Message = "Choice effects require Self, one repetition and a non-Power card."; return false; }
+            }
+            bool firstChoice = choices > 0 && IsChoiceEffect(card.Effects[0].Type) && card.Effects[0].Condition == EffectCondition.Always;
+            if (firstChoice)
+            {
+                var choiceEffect = card.Effects[0];
+                choiceType = choiceEffect.Type;
+                var options = ChoiceCards(choiceType);
+                bool handChoice = IsHandChoice(choiceType);
+                int available = options.Count - (handChoice ? 1 : 0);
+                if (!handChoice) available = Math.Min(available, 11 - hand.Count);
+                if (chosenCardIndices != null) chosen.AddRange(chosenCardIndices);
+                else if (chosenCardIndex >= 0) chosen.Add(chosenCardIndex);
+                if (available <= 0) chosen.Clear();
+                if (chosen.Count != Math.Min(Math.Max(0, available), choiceEffect.SelectionCount) || new HashSet<int>(chosen).Count != chosen.Count) { Message = "Select the required cards first."; return false; }
+                foreach (int candidate in chosen)
+                    if (candidate < 0 || candidate >= options.Count || (handChoice && candidate == index)) { Message = "Select valid cards."; return false; }
+            }
             if (card.Unplayable) { Message = "This card cannot be played."; return false; }
             if (card.Type == CardType.Power) foreach (var trigger in card.TriggeredEffects) ValidateTrigger(trigger);
             if (handCosts[index] > Energy) { Message = "Not enough energy."; return false; }
             bool needsEnemy = false;
             foreach (var effect in card.Effects)
             {
-                if (effect.Type == CardEffect.CreateCard && (effect.CreatedCard == null || (effect.Target != EffectTarget.Self && effect.Target != EffectTarget.Automatic)))
-                { Message = "Card creation requires a card and Self target."; return false; }
-                if (effect.Type == CardEffect.DiscountHandThisTurn && effect.Target != EffectTarget.Self && effect.Target != EffectTarget.Automatic)
-                { Message = "Hand discounts require Self target."; return false; }
+                if (effect.Type == CardEffect.CreateCard && (!ValidGeneration(effect) || (effect.Target != EffectTarget.Self && effect.Target != EffectTarget.Automatic)))
+                { Message = "Card creation requires a valid card or pool and Self target."; return false; }
+                if (IsPlayerPileEffect(effect.Type) && effect.Target != EffectTarget.Self && effect.Target != EffectTarget.Automatic)
+                { Message = "Hand and pile effects require Self target."; return false; }
                 if ((effect.Type == CardEffect.Draw || effect.Type == CardEffect.Energy) && effect.Target != EffectTarget.Automatic && effect.Target != EffectTarget.Self)
                 { Message = "Draw and energy currently require the player as target."; return false; }
                 if (effect.Target == EffectTarget.SelectedEnemies)
@@ -179,15 +231,35 @@ namespace Arathos.Prototype
             if (needsEnemy && (targetIndex < 0 || targetIndex >= enemies.Count || !enemies[targetIndex].Alive)) { Message = "Select a living enemy."; return false; }
             string instanceId = handIds[index];
             Energy -= handCosts[index]; hand.RemoveAt(index); handCosts.RemoveAt(index); handIds.RemoveAt(index);
+            if (firstChoice && IsHandChoice(choiceType)) for (int i = 0; i < chosen.Count; i++) if (chosen[i] > index) chosen[i]--;
+            playerCardsThisTurn++;
             if (card.Type == CardType.Power) activePowers.Add(card);
-            if (card.Banish) { if (instanceId != null) banishedIds.Add(instanceId); }
+            if (card.Banish) { if (runOwnedIds.Contains(instanceId)) banishedIds.Add(instanceId); }
             else if (card.Type != CardType.Power)
             {
-                if (card.Exhaust) playerExhaust.Add(card); else { playerDiscard.Add(card); discardIds.Add(instanceId); }
+                if (card.Exhaust) { playerExhaust.Add(card); exhaustIds.Add(instanceId); } else { playerDiscard.Add(card); discardIds.Add(instanceId); }
             }
             foreach (var effect in card.Effects) if (effect.Type == CardEffect.Damage) { playerAttacksThisTurn++; break; }
-            foreach (var effect in card.Effects)
+            resolvingCard = card; resolvingTarget = targetIndex;
+            resolvingTargets = selectedTargets == null ? null : new List<int>(selectedTargets);
+            resolvingEffectIndex = 0;
+            ContinueCard(firstChoice ? chosen : null);
+            return true;
+        }
+
+        private void ContinueCard(List<int> firstChoice = null)
+        {
+            var card = resolvingCard;
+            for (; resolvingEffectIndex < card.Effects.Count; resolvingEffectIndex++)
             {
+                var effect = card.Effects[resolvingEffectIndex];
+                if (IsChoiceEffect(effect.Type))
+                {
+                    if (!MatchesEffectCondition(effect, Player, Player)) continue;
+                    if (firstChoice != null) { ApplyCardChoices(effect.Type, firstChoice, effect.Amount); firstChoice = null; continue; }
+                    if (PendingChoiceRequired == 0) continue;
+                    HasPendingChoice = true; Message = "Select cards to continue."; return;
+                }
                 var target = effect.Target;
                 if (target == EffectTarget.Automatic) target = TargetsEnemy(effect.Type) ? EffectTarget.SelectedEnemy : EffectTarget.Self;
                 if (target == EffectTarget.AllEnemies)
@@ -196,23 +268,72 @@ namespace Arathos.Prototype
                 }
                 else if (target == EffectTarget.SelectedEnemies)
                 {
-                    var unique = new HashSet<int>(selectedTargets);
+                    var unique = new HashSet<int>(resolvingTargets);
                     foreach (int targetId in unique) if (enemies[targetId].Alive) Apply(effect, enemies[targetId], Player);
                 }
-                else if (target == EffectTarget.SelectedEnemy) Apply(effect, enemies[targetIndex], Player);
+                else if (target == EffectTarget.SelectedEnemy) { if (enemies[resolvingTarget].Alive) Apply(effect, enemies[resolvingTarget], Player); }
                 else Apply(effect, Player, Player);
             }
-            if (card.Exhaust && !card.Banish && card.Type != CardType.Power) Dispatch(CombatTrigger.CardExhausted);
-            Dispatch(CombatTrigger.CardPlayed);
-            if (card.Type == CardType.Power) combatTriggers.AddRange(card.TriggeredEffects);
+            if (card.Exhaust && !card.Banish && card.Type != CardType.Power) Dispatch(CombatTrigger.CardExhausted, card);
+            Dispatch(CombatTrigger.CardPlayed, card);
+            if (card.Type == CardType.Power && activePowers.Contains(card)) combatTriggers.AddRange(card.TriggeredEffects);
             Message = card.DisplayName + ": " + card.Description;
             UpdateResult();
+            resolvingCard = null;
+        }
+
+        public bool SubmitPendingChoice(IReadOnlyCollection<int> selected)
+        {
+            if (!HasPendingChoice || selected == null || selected.Count != PendingChoiceRequired || new HashSet<int>(selected).Count != selected.Count) return false;
+            foreach (int index in selected) if (index < 0 || index >= ChoiceCards(PendingChoiceType).Count) return false;
+            var effect = resolvingCard.Effects[resolvingEffectIndex];
+            HasPendingChoice = false;
+            ApplyCardChoices(effect.Type, new List<int>(selected), effect.Amount);
+            resolvingEffectIndex++;
+            ContinueCard();
             return true;
+        }
+
+        private void ApplyCardChoices(CardEffect type, List<int> indices, int amount)
+        {
+            indices.Sort((a, b) => b.CompareTo(a));
+            var moved = new List<CardDefinition>();
+            foreach (int index in indices)
+            {
+            if (type == CardEffect.ChooseDiscountHand || type == CardEffect.ChooseIncreaseHandCost || type == CardEffect.ChooseDiscountCombat || type == CardEffect.ChooseIncreaseCostCombat)
+            {
+                if (index >= hand.Count) return;
+                bool discount = type == CardEffect.ChooseDiscountHand || type == CardEffect.ChooseDiscountCombat;
+                handCosts[index] = discount ? Math.Max(0, handCosts[index] - amount) : (int)Math.Min(int.MaxValue, (long)handCosts[index] + amount);
+                if (type == CardEffect.ChooseDiscountCombat || type == CardEffect.ChooseIncreaseCostCombat)
+                {
+                    int baseCost = CombatCost(handIds[index], hand[index]);
+                    combatCosts[handIds[index]] = discount ? Math.Max(0, baseCost - amount) : (int)Math.Min(int.MaxValue, (long)baseCost + amount);
+                }
+            }
+            else if (type == CardEffect.ChooseDiscardHand || type == CardEffect.ChooseExhaustHand)
+            {
+                if (index >= hand.Count) return;
+                var selected = hand[index]; string id = handIds[index];
+                hand.RemoveAt(index); handIds.RemoveAt(index); handCosts.RemoveAt(index);
+                if (type == CardEffect.ChooseDiscardHand) { playerDiscard.Add(selected); discardIds.Add(id); }
+                else { playerExhaust.Add(selected); exhaustIds.Add(id); }
+                moved.Add(selected);
+            }
+            else
+            {
+                var pile = type == CardEffect.ChooseRetrieveDiscard ? playerDiscard : playerExhaust;
+                var ids = type == CardEffect.ChooseRetrieveDiscard ? discardIds : exhaustIds;
+                if (index >= pile.Count || hand.Count >= 10) return;
+                var selected = pile[index]; hand.Add(selected); handIds.Add(ids[index]); handCosts.Add(CombatCost(ids[index], selected)); pile.RemoveAt(index); ids.RemoveAt(index);
+            }
+            }
+            foreach (var card in moved) Dispatch(type == CardEffect.ChooseDiscardHand ? CombatTrigger.CardDiscarded : CombatTrigger.CardExhausted, card);
         }
 
         public bool ReorderHand(int from, int to)
         {
-            if (Result != EncounterResult.Ongoing || from < 0 || from >= hand.Count || to < 0 || to >= hand.Count) return false;
+            if (HasPendingChoice || Result != EncounterResult.Ongoing || from < 0 || from >= hand.Count || to < 0 || to >= hand.Count) return false;
             if (from == to) return true;
             CardDefinition card = hand[from];
             int cost = handCosts[from];
@@ -228,10 +349,10 @@ namespace Arathos.Prototype
 
         public bool UseConsumable(ItemDefinition item, int targetIndex = 0)
         {
-            if (Result != EncounterResult.Ongoing || item == null || item.Kind != ItemKind.Consumable || item.UseEffects.Count == 0) return false;
+            if (HasPendingChoice || Result != EncounterResult.Ongoing || item == null || item.Kind != ItemKind.Consumable || item.UseEffects.Count == 0) return false;
             foreach (var effect in item.UseEffects)
                 if (effect == null || !Enum.IsDefined(typeof(CardEffect), effect.Type) || !Enum.IsDefined(typeof(ItemEffectTarget), effect.Target) || effect.Amount < 0 ||
-                    effect.Type == CardEffect.CreateCard || effect.Type == CardEffect.DiscountHandThisTurn ||
+                    effect.Type == CardEffect.CreateCard || IsPlayerPileEffect(effect.Type) || IsChoiceEffect(effect.Type) ||
                     (effect.Target != ItemEffectTarget.Player && (effect.Type == CardEffect.Draw || effect.Type == CardEffect.Energy)) ||
                     (effect.Target == ItemEffectTarget.SelectedEnemy && (targetIndex < 0 || targetIndex >= enemies.Count || !enemies[targetIndex].Alive)))
                     return false;
@@ -249,6 +370,52 @@ namespace Arathos.Prototype
         private static bool TargetsEnemy(CardEffect type) => type == CardEffect.Damage || type == CardEffect.Weakness || type == CardEffect.Vulnerable || type == CardEffect.Poison || type == CardEffect.Doom || type == CardEffect.StrengthDown || type == CardEffect.DexterityDown;
         private void Apply(CardEffectEntry effect, Combatant target, Combatant source)
         {
+            if (!MatchesEffectCondition(effect, target, source)) return;
+            for (int i = 0; i < effect.RepeatCount && target.Alive && source.Alive; i++)
+            {
+                if (effect.Type == CardEffect.CreateCard)
+                {
+                    if (target != Player || !ValidGeneration(effect)) continue;
+                    for (int n = 0; n < effect.Amount; n++)
+                    {
+                        var generated = GenerateCard(effect);
+                        string generatedId = NewTemporaryCardId();
+                        if (effect.CreatedCardDestination == CreatedCardDestination.Hand && hand.Count < 10) { hand.Add(generated); handCosts.Add(generated.Cost); handIds.Add(generatedId); }
+                        else if (effect.CreatedCardDestination == CreatedCardDestination.DrawPile) { playerDraw.Add(generated); drawIds.Add(generatedId); }
+                        else { playerDiscard.Add(generated); discardIds.Add(generatedId); }
+                    }
+                }
+                else if (effect.Type == CardEffect.DiscountHandThisTurn && target == Player)
+                    for (int n = 0; n < handCosts.Count; n++) handCosts[n] = Math.Max(0, handCosts[n] - effect.Amount);
+                else if (effect.Type == CardEffect.IncreaseHandCostThisTurn && target == Player)
+                    for (int n = 0; n < handCosts.Count; n++) handCosts[n] = (int)Math.Min(int.MaxValue, (long)handCosts[n] + effect.Amount);
+                else if (effect.Type == CardEffect.RetrieveDiscardTop && target == Player) RetrieveTop(playerDiscard, discardIds, effect.Amount);
+                else if (effect.Type == CardEffect.RetrieveExhaustTop && target == Player) RetrieveTop(playerExhaust, exhaustIds, effect.Amount);
+                else if (effect.Type == CardEffect.ShuffleDiscardIntoDraw && target == Player) { playerDraw.AddRange(playerDiscard); drawIds.AddRange(discardIds); playerDiscard.Clear(); discardIds.Clear(); ShufflePlayerDraw(); }
+                else if (effect.Type == CardEffect.DiscardDrawTop && target == Player)
+                {
+                    for (int n = 0; n < effect.Amount && playerDraw.Count > 0; n++)
+                    {
+                        int last = playerDraw.Count - 1; var discarded = playerDraw[last];
+                        playerDiscard.Add(discarded); discardIds.Add(drawIds[last]); playerDraw.RemoveAt(last); drawIds.RemoveAt(last);
+                        Dispatch(CombatTrigger.CardDiscarded, discarded);
+                    }
+                }
+                else if (effect.Type == CardEffect.MoveDiscardTopToDraw && target == Player)
+                {
+                    for (int n = 0; n < effect.Amount && playerDiscard.Count > 0; n++)
+                    {
+                        int last = playerDiscard.Count - 1; playerDraw.Add(playerDiscard[last]); drawIds.Add(discardIds[last]); playerDiscard.RemoveAt(last); discardIds.RemoveAt(last);
+                    }
+                }
+                else if (effect.Type == CardEffect.RemoveAllPowers)
+                    RemovePowers(target);
+                else ApplyEffect(effect.Type, effect.Amount, target, source);
+            }
+        }
+
+        private bool MatchesEffectCondition(CardEffectEntry effect, Combatant target, Combatant source)
+        {
             bool matches;
             switch (effect.Condition)
             {
@@ -258,54 +425,79 @@ namespace Arathos.Prototype
                 case EffectCondition.TargetHasPoison: matches = target.Poison > 0; break;
                 case EffectCondition.TargetHealthAtOrBelowPercent: matches = (long)target.Health * 100 <= (long)target.MaxHealth * effect.HealthPercent; break;
                 case EffectCondition.SourceHealthAtOrBelowPercent: matches = (long)source.Health * 100 <= (long)source.MaxHealth * effect.HealthPercent; break;
+                case EffectCondition.EnergyAtLeast: matches = Energy >= effect.Threshold; break;
+                case EffectCondition.HandCountAtLeast: matches = hand.Count >= effect.Threshold; break;
+                case EffectCondition.DrawCountAtLeast: matches = playerDraw.Count >= effect.Threshold; break;
+                case EffectCondition.DiscardCountAtLeast: matches = playerDiscard.Count >= effect.Threshold; break;
+                case EffectCondition.ExhaustCountAtLeast: matches = playerExhaust.Count >= effect.Threshold; break;
+                case EffectCondition.CardsPlayedThisTurnAtLeast: matches = playerCardsThisTurn >= effect.Threshold; break;
+                case EffectCondition.SourceHasBlock: matches = source.Block > 0; break;
+                case EffectCondition.TargetHasBlock: matches = target.Block > 0; break;
                 default: matches = false; break;
             }
-            if (!matches) return;
-            for (int i = 0; i < effect.RepeatCount && target.Alive && source.Alive; i++)
-            {
-                if (effect.Type == CardEffect.CreateCard)
-                {
-                    if (target != Player || effect.CreatedCard == null) continue;
-                    for (int n = 0; n < effect.Amount; n++)
-                    {
-                        if (effect.CreatedCardDestination == CreatedCardDestination.Hand && hand.Count < 10) { hand.Add(effect.CreatedCard); handCosts.Add(effect.CreatedCard.Cost); handIds.Add(null); }
-                        else if (effect.CreatedCardDestination == CreatedCardDestination.DrawPile) { playerDraw.Add(effect.CreatedCard); drawIds.Add(null); }
-                        else { playerDiscard.Add(effect.CreatedCard); discardIds.Add(null); }
-                    }
-                }
-                else if (effect.Type == CardEffect.DiscountHandThisTurn && target == Player)
-                    for (int n = 0; n < handCosts.Count; n++) handCosts[n] = Math.Max(0, handCosts[n] - effect.Amount);
-                else ApplyEffect(effect.Type, effect.Amount, target, source);
-            }
+            return matches;
         }
+
+        private static bool ValidGeneration(CardEffectEntry effect)
+        {
+            if (effect.GenerationMode == CardGenerationMode.Specific) return effect.CreatedCard != null;
+            if (effect.GenerationMode != CardGenerationMode.RandomPool || effect.GeneratedCardPool.Count == 0) return false;
+            foreach (var card in effect.GeneratedCardPool) if (card == null) return false;
+            return true;
+        }
+
+        private CardDefinition GenerateCard(CardEffectEntry effect) => effect.GenerationMode == CardGenerationMode.Specific ? effect.CreatedCard : effect.GeneratedCardPool[random.Next(effect.GeneratedCardPool.Count)];
 
         private static void ValidateTrigger(TriggeredEffect trigger)
         {
             if (trigger == null || trigger.Effect == null || !Enum.IsDefined(typeof(CombatTrigger), trigger.Trigger) ||
                 (trigger.Effect.Target != EffectTarget.Self && trigger.Effect.Target != EffectTarget.AllEnemies))
                 throw new ArgumentException("Triggered effects must target Self or All Enemies.");
+            if (IsChoiceEffect(trigger.Effect.Type)) throw new ArgumentException("Choice effects are not supported inside triggers.");
             if (trigger.Effect.Target == EffectTarget.AllEnemies && (trigger.Effect.Type == CardEffect.Draw || trigger.Effect.Type == CardEffect.Energy))
                 throw new ArgumentException("Triggered draw and energy require Self.");
-            if (trigger.Effect.Type == CardEffect.CreateCard && (trigger.Effect.Target != EffectTarget.Self || trigger.Effect.CreatedCard == null))
+            if (trigger.Effect.Type == CardEffect.CreateCard && (trigger.Effect.Target != EffectTarget.Self || !ValidGeneration(trigger.Effect)))
                 throw new ArgumentException("Triggered card creation requires a card and Self target.");
-            if (trigger.Effect.Type == CardEffect.DiscountHandThisTurn && trigger.Effect.Target != EffectTarget.Self)
-                throw new ArgumentException("Hand discounts require Self target.");
+            if (IsPlayerPileEffect(trigger.Effect.Type) && trigger.Effect.Target != EffectTarget.Self)
+                throw new ArgumentException("Hand and pile effects require Self target.");
         }
 
-        private void Dispatch(CombatTrigger trigger)
+        private void Dispatch(CombatTrigger trigger, CardDefinition card = null)
         {
-            foreach (var entry in combatTriggers)
+            pendingTriggers.Enqueue((trigger, card));
+            if (dispatchingTrigger) return;
+            dispatchingTrigger = true;
+            try
             {
-                if (entry.Trigger != trigger) continue;
-                var effect = entry.Effect;
-                if (effect.Target == EffectTarget.Self) Apply(effect, Player, Player);
-                else foreach (var enemy in enemies) if (enemy.Alive) Apply(effect, enemy, Player);
+                int processed = 0;
+                while (pendingTriggers.Count > 0)
+                {
+                    if (++processed > MaxTriggerEventsPerChain) { pendingTriggers.Clear(); throw new InvalidOperationException("Combat trigger chain exceeded 256 events; check for a loop."); }
+                    var current = pendingTriggers.Dequeue();
+                    foreach (var entry in combatTriggers.ToArray())
+                    {
+                        if (entry.Trigger != current.trigger || (entry.CardTypeFilter != CardType.Unspecified && (current.card == null || current.card.Type != entry.CardTypeFilter))) continue;
+                        var effect = entry.Effect;
+                        if (effect.Target == EffectTarget.Self) Apply(effect, Player, Player);
+                        else foreach (var enemy in enemies) if (enemy.Alive) Apply(effect, enemy, Player);
+                    }
+                }
             }
+            finally { dispatchingTrigger = false; pendingTriggers.Clear(); }
+            ReportDefeatedEnemies();
+        }
+
+        private void ReportDefeatedEnemies()
+        {
+            foreach (var enemy in enemies)
+                if (!enemy.Alive && reportedDefeatedEnemies.Add(enemy)) Dispatch(CombatTrigger.EnemyDefeated);
         }
 
         private void ApplyEffect(CardEffect type, int value, Combatant target, Combatant source)
         {
             int amount = Math.Max(0, value);
+            int playerHealthBefore = Player.Health;
+            int playerBlockBefore = Player.Block;
             bool debuff = type == CardEffect.Weakness || type == CardEffect.Vulnerable || type == CardEffect.Frail || type == CardEffect.Poison || type == CardEffect.Doom || type == CardEffect.StrengthDown || type == CardEffect.DexterityDown;
             if (debuff && amount > 0 && target.Artifact > 0) { target.Artifact--; return; }
             switch (type)
@@ -326,22 +518,60 @@ namespace Arathos.Prototype
                 case CardEffect.StrengthDown: target.Strength -= amount; break;
                 case CardEffect.DexterityDown: target.Dexterity -= amount; break;
                 case CardEffect.Heal: target.Health = Math.Min(target.MaxHealth, target.Health + amount); break;
+                case CardEffect.LoseHealth: target.Health = Math.Max(0, target.Health - (target.Intangible > 0 && amount > 0 ? 1 : amount)); break;
+                case CardEffect.RemoveAllPowers: RemovePowers(target); break;
                 case CardEffect.Draw: if (target == Player) DrawCards(amount); break;
                 case CardEffect.Energy: if (target == Player) Energy += amount; break;
             }
+            if (Player.Health < playerHealthBefore) Dispatch(CombatTrigger.PlayerDamaged);
+            if (Player.Block > playerBlockBefore) Dispatch(CombatTrigger.BlockGained);
+            ReportDefeatedEnemies();
+        }
+
+        private void RemovePowers(Combatant target)
+        {
+            if (target == Player)
+            {
+                foreach (var power in activePowers) foreach (var trigger in power.TriggeredEffects) combatTriggers.Remove(trigger);
+                activePowers.Clear();
+            }
+            else { target.ActivePowers.Clear(); target.Triggers.Clear(); }
         }
 
         public void EndTurn()
         {
+            if (HasPendingChoice || Result != EncounterResult.Ongoing) return;
+            var cardsAtEndOfTurn = hand.ToArray();
+            foreach (var card in cardsAtEndOfTurn)
+            {
+                foreach (var effect in card.EndOfTurnEffects)
+                {
+                    if (effect == null || IsChoiceEffect(effect.Type) || (effect.Target != EffectTarget.Self && effect.Target != EffectTarget.Automatic && effect.Target != EffectTarget.AllEnemies))
+                        throw new ArgumentException("End-of-turn card effects require Self or All Enemies and cannot require a choice.");
+                    if (effect.Target == EffectTarget.AllEnemies)
+                    {
+                        if (effect.Type == CardEffect.Draw || effect.Type == CardEffect.Energy || effect.Type == CardEffect.CreateCard || IsPlayerPileEffect(effect.Type))
+                            throw new ArgumentException("Hand and pile effects require Self target.");
+                        foreach (var enemy in enemies) if (enemy.Alive) Apply(effect, enemy, Player);
+                    }
+                    else Apply(effect, Player, Player);
+                    if (!Player.Alive) break;
+                }
+                if (!Player.Alive) break;
+            }
+            UpdateResult();
             if (Result != EncounterResult.Ongoing) return;
-            int exhausted = 0;
+            var exhausted = new List<CardDefinition>();
+            var discarded = new List<CardDefinition>();
             for (int i = hand.Count - 1; i >= 0; i--)
             {
                 var card = hand[i];
-                if (card.Ethereal) { hand.RemoveAt(i); handCosts.RemoveAt(i); handIds.RemoveAt(i); playerExhaust.Add(card); exhausted++; }
-                else if (!card.Retain) { hand.RemoveAt(i); handCosts.RemoveAt(i); discardIds.Add(handIds[i]); handIds.RemoveAt(i); playerDiscard.Add(card); }
+                if (card.Ethereal) { hand.RemoveAt(i); handCosts.RemoveAt(i); exhaustIds.Add(handIds[i]); handIds.RemoveAt(i); playerExhaust.Add(card); exhausted.Add(card); }
+                else if (!card.Retain) { hand.RemoveAt(i); handCosts.RemoveAt(i); discardIds.Add(handIds[i]); handIds.RemoveAt(i); playerDiscard.Add(card); discarded.Add(card); }
             }
-            for (int i = 0; i < exhausted; i++) Dispatch(CombatTrigger.CardExhausted);
+            foreach (var card in exhausted) Dispatch(CombatTrigger.CardExhausted, card);
+            foreach (var card in discarded) Dispatch(CombatTrigger.CardDiscarded, card);
+            Dispatch(CombatTrigger.TurnEnd);
             TickRegen(Player);
             bool hadWeakness = Player.Weakness > 0, hadVulnerable = Player.Vulnerable > 0;
             bool hadFrail = Player.Frail > 0, hadIntangible = Player.Intangible > 0;
@@ -350,7 +580,10 @@ namespace Arathos.Prototype
                 if (!enemy.Alive) continue;
                 enemy.Block = 0;
                 TickPoison(enemy);
+                ReportDefeatedEnemies();
                 if (!enemy.Alive) continue;
+                DispatchEnemy(enemy, CombatTrigger.TurnStart);
+                if (!enemy.Alive || !Player.Alive) break;
                 if (enemy.Definition != null)
                 {
                     foreach (var card in enemy.Planned)
@@ -360,30 +593,62 @@ namespace Arathos.Prototype
                         {
                             // Draw and energy were accounted for while committing the visible plan.
                             if (effect.Type == CardEffect.Draw || effect.Type == CardEffect.Energy) continue;
+                            if (effect.Type == CardEffect.CreateCard)
+                            {
+                                if (!MatchesEffectCondition(effect, enemy, enemy)) continue;
+                                for (int repeat = 0; repeat < effect.RepeatCount; repeat++)
+                                    for (int copy = 0; copy < effect.Amount; copy++)
+                                    {
+                                        var generated = GenerateCard(effect);
+                                        if (effect.CreatedCardDestination == CreatedCardDestination.Hand && enemy.CardHand.Count < 10) enemy.CardHand.Add(generated);
+                                        else if (effect.CreatedCardDestination == CreatedCardDestination.DrawPile) enemy.CardDraw.Add(generated);
+                                        else enemy.CardDiscard.Add(generated);
+                                    }
+                                continue;
+                            }
                             var target = effect.Target;
                             if (target == EffectTarget.Automatic) target = TargetsEnemy(effect.Type) ? EffectTarget.SelectedEnemy : EffectTarget.Self;
                             Apply(effect, target == EffectTarget.Self ? enemy : Player, enemy);
                             if (!enemy.Alive || !Player.Alive) break;
                         }
+                        DispatchEnemy(enemy, CombatTrigger.CardPlayed, card);
+                        if (card.Exhaust && card.Type != CardType.Power) DispatchEnemy(enemy, CombatTrigger.CardExhausted, card);
+                        if (card.Type == CardType.Power) { enemy.ActivePowers.Add(card); enemy.Triggers.AddRange(card.TriggeredEffects); }
                     }
                     foreach (var card in enemy.Planned)
-                        if (card.Exhaust || card.Banish) enemy.CardExhaust.Add(card); else enemy.CardDiscard.Add(card);
+                        if (card.Type == CardType.Power) { }
+                        else if (card.Exhaust || card.Banish) enemy.CardExhaust.Add(card); else enemy.CardDiscard.Add(card);
                     enemy.Planned.Clear();
+                    foreach (var card in enemy.CardHand.ToArray())
+                    {
+                        foreach (var effect in card.EndOfTurnEffects)
+                        {
+                            if (effect == null || IsChoiceEffect(effect.Type) || (effect.Target != EffectTarget.Self && effect.Target != EffectTarget.Automatic && effect.Target != EffectTarget.AllEnemies) || effect.Type == CardEffect.Draw || effect.Type == CardEffect.Energy || effect.Type == CardEffect.CreateCard || IsPlayerPileEffect(effect.Type))
+                                throw new ArgumentException("Enemy end-of-turn effects support combat stats only and target Self or All Enemies.");
+                            Apply(effect, effect.Target == EffectTarget.AllEnemies ? Player : enemy, enemy);
+                            if (!enemy.Alive || !Player.Alive) break;
+                        }
+                        if (!enemy.Alive || !Player.Alive) break;
+                    }
                     for (int i = enemy.CardHand.Count - 1; i >= 0; i--)
                     {
                         var card = enemy.CardHand[i];
-                        if (card.Ethereal) { enemy.CardHand.RemoveAt(i); enemy.CardExhaust.Add(card); }
+                        if (card.Ethereal) { enemy.CardHand.RemoveAt(i); enemy.CardExhaust.Add(card); DispatchEnemy(enemy, CombatTrigger.CardExhausted, card); }
                         else if (!card.Retain) { enemy.CardHand.RemoveAt(i); enemy.CardDiscard.Add(card); }
                     }
+                    DispatchEnemy(enemy, CombatTrigger.TurnEnd);
                 }
                 else
                 {
+                    int previousHealth = Player.Health;
                     switch (enemy.Intent)
                     {
                         case Move.Strike: DealAttack(enemy, Player, 6); break;
                         case Move.HeavyStrike: DealAttack(enemy, Player, 10); break;
                         case Move.Guard: enemy.Block += BlockAmount(enemy, 6); break;
                     }
+                    if (Player.Health < previousHealth) Dispatch(CombatTrigger.PlayerDamaged);
+                    ReportDefeatedEnemies();
                     enemy.Discard.Add(enemy.Intent);
                 }
                 TickRegen(enemy);
@@ -395,15 +660,20 @@ namespace Arathos.Prototype
             if (hadFrail && Player.Frail > 0) Player.Frail--;
             if (hadIntangible && Player.Intangible > 0) Player.Intangible--;
             foreach (var enemy in enemies) if (enemy.Alive && enemy.Doom >= enemy.Health && enemy.Doom > 0) enemy.Health = 0;
+            ReportDefeatedEnemies();
             if (Player.Alive && Player.Doom >= Player.Health && Player.Doom > 0) Player.Health = 0;
             UpdateResult();
             if (Result != EncounterResult.Ongoing) return;
             Player.Block = 0;
+            int healthBeforePoison = Player.Health;
             TickPoison(Player);
+            // Poison is HP loss, so it participates in player damage triggers.
+            if (Player.Health < healthBeforePoison) Dispatch(CombatTrigger.PlayerDamaged);
             UpdateResult();
             if (Result != EncounterResult.Ongoing) return;
             playerAttacksLastTurn = playerAttacksThisTurn;
             playerAttacksThisTurn = 0;
+            playerCardsThisTurn = 0;
             turn++;
             foreach (var enemy in enemies)
             {
@@ -421,7 +691,9 @@ namespace Arathos.Prototype
             else if (!enemies.Exists(enemy => enemy.Alive)) { Result = EncounterResult.Victory; Message = "Victory! The kaiju is defeated."; }
         }
 
-        private void StartTurn(int draw = 5) { Player.Block = 0; Energy = 3; for (int i = 0; i < hand.Count; i++) handCosts[i] = hand[i].Cost; DrawCards(draw); Dispatch(CombatTrigger.TurnStart); }
+        private static string NewTemporaryCardId() => "temporary-" + Guid.NewGuid().ToString("N");
+        private int CombatCost(string id, CardDefinition card) => combatCosts.TryGetValue(id, out int cost) ? cost : card.Cost;
+        private void StartTurn(int draw = 5) { Player.Block = 0; Energy = 3; for (int i = 0; i < hand.Count; i++) handCosts[i] = CombatCost(handIds[i], hand[i]); DrawCards(draw); Dispatch(CombatTrigger.TurnStart); }
         private void DrawCards(int count)
         {
             for (int i = 0; i < count && hand.Count < 10; i++)
@@ -431,7 +703,17 @@ namespace Arathos.Prototype
                 int last = playerDraw.Count - 1; var card = playerDraw[last];
                 handIds.Add(drawIds[last]); drawIds.RemoveAt(last); playerDraw.RemoveAt(last);
                 hand.Add(card);
-                handCosts.Add(card.Cost);
+                handCosts.Add(CombatCost(handIds[handIds.Count - 1], card));
+                Dispatch(CombatTrigger.CardDrawn, card);
+            }
+        }
+        private void RetrieveTop(List<CardDefinition> pile, List<string> ids, int count)
+        {
+            for (int i = 0; i < count && pile.Count > 0 && hand.Count < 10; i++)
+            {
+                int last = pile.Count - 1;
+                var card = pile[last]; hand.Add(card); handIds.Add(ids[last]); handCosts.Add(CombatCost(ids[last], card));
+                pile.RemoveAt(last); ids.RemoveAt(last);
             }
         }
         private void ShufflePlayerDraw()
@@ -478,6 +760,17 @@ namespace Arathos.Prototype
             enemy.PlannedEnergy = energy;
         }
 
+        private void DispatchEnemy(Combatant enemy, CombatTrigger trigger, CardDefinition card = null)
+        {
+            if (!enemy.Alive) return;
+            foreach (var entry in enemy.Triggers.ToArray())
+            {
+                if (entry.Trigger != trigger || (entry.CardTypeFilter != CardType.Unspecified && (card == null || card.Type != entry.CardTypeFilter))) continue;
+                if (entry.Effect.Target == EffectTarget.Self) Apply(entry.Effect, enemy, enemy);
+                else if (Player.Alive) Apply(entry.Effect, Player, enemy);
+            }
+        }
+
         private void DrawEnemyCards(Combatant enemy, int count)
         {
             for (int i = 0; i < count && enemy.CardHand.Count < 10; i++)
@@ -489,9 +782,21 @@ namespace Arathos.Prototype
 
         private static bool EnemyCardSupported(CardDefinition card)
         {
-            if (card.Type == CardType.Power || card.Unplayable) return false;
+            if (card.Unplayable) return false;
+            if (card.Type == CardType.Power)
+            {
+                foreach (var entry in card.TriggeredEffects)
+                {
+                    if (entry == null || entry.Effect == null || (entry.Trigger != CombatTrigger.TurnStart && entry.Trigger != CombatTrigger.TurnEnd && entry.Trigger != CombatTrigger.CardPlayed && entry.Trigger != CombatTrigger.CardExhausted)) return false;
+                    if (entry.Effect.Target != EffectTarget.Self && entry.Effect.Target != EffectTarget.AllEnemies) return false;
+                    if (entry.Effect.Type == CardEffect.Draw || entry.Effect.Type == CardEffect.Energy || entry.Effect.Type == CardEffect.CreateCard || IsPlayerPileEffect(entry.Effect.Type) || IsChoiceEffect(entry.Effect.Type)) return false;
+                }
+            }
             foreach (var effect in card.Effects)
-                if (effect.Type == CardEffect.CreateCard || effect.Type == CardEffect.DiscountHandThisTurn || ((effect.Type == CardEffect.Draw || effect.Type == CardEffect.Energy) && effect.Target != EffectTarget.Self && effect.Target != EffectTarget.Automatic)) return false;
+            {
+                if (effect.Type == CardEffect.CreateCard && (!ValidGeneration(effect) || (effect.Target != EffectTarget.Self && effect.Target != EffectTarget.Automatic))) return false;
+                if (IsPlayerPileEffect(effect.Type) || IsChoiceEffect(effect.Type) || ((effect.Type == CardEffect.Draw || effect.Type == CardEffect.Energy) && effect.Target != EffectTarget.Self && effect.Target != EffectTarget.Automatic)) return false;
+            }
             return true;
         }
 

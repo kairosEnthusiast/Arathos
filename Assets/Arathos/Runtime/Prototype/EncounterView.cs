@@ -19,6 +19,9 @@ namespace Arathos.Prototype
         private float rewardStarted;
         private Vector2 pileScroll;
         private Vector2 inventoryScroll;
+        private int choosingCard = -1;
+        private CardEffect choosingEffect;
+        private readonly HashSet<int> chosenCardIndices = new HashSet<int>();
         private int selectedUpgrade = -1;
         private int selectedConsumableSlot;
         private bool showRunMenu = true;
@@ -51,6 +54,7 @@ namespace Arathos.Prototype
                 Resources.LoadAll<EncounterDefinition>("PrototypeEncounters"), itemDefinitions: Resources.LoadAll<ItemDefinition>("PrototypeItems").OrderBy(item => item.name));
             encounter = run.Encounter;
             openPile = null;
+            choosingCard = -1;
             selectedEnemy = 0;
             selectedEnemies.Clear(); selectedEnemies.Add(0);
             ResetHandVisuals();
@@ -73,7 +77,7 @@ namespace Arathos.Prototype
                 var biomes = new[] { Resources.Load<BiomeDefinition>("PrototypeBiomes/West"), Resources.Load<BiomeDefinition>("PrototypeBiomes/East") };
                 run = PrototypeRun.Restore(RunSaveStore.Read(path), cards, biomes, Resources.LoadAll<EncounterDefinition>("PrototypeEncounters"));
                 encounter = run.Encounter;
-                openPile = null; selectedEnemy = 0;
+                openPile = null; choosingCard = -1; selectedEnemy = 0;
                 selectedEnemies.Clear(); selectedEnemies.Add(0);
                 ResetHandVisuals();
                 rewardStarted = Time.unscaledTime - 1f;
@@ -90,7 +94,7 @@ namespace Arathos.Prototype
                 var cards = Resources.LoadAll<CardDefinition>("PrototypeCards").OrderBy(card => card.name);
                 var biomes = new[] { Resources.Load<BiomeDefinition>("PrototypeBiomes/West"), Resources.Load<BiomeDefinition>("PrototypeBiomes/East") };
                 run = PrototypeRun.Restore(run.CaptureSave(), cards, biomes, Resources.LoadAll<EncounterDefinition>("PrototypeEncounters"));
-                encounter = run.Encounter; selectedEnemy = 0;
+                encounter = run.Encounter; choosingCard = -1; selectedEnemy = 0;
                 selectedEnemies.Clear(); selectedEnemies.Add(0);
                 ResetHandVisuals();
             }
@@ -157,7 +161,7 @@ namespace Arathos.Prototype
 
             DrawEnemies();
 
-            GUI.enabled = openPile == null;
+            GUI.enabled = openPile == null && choosingCard < 0 && !encounter.HasPendingChoice;
             if (GUI.Button(new Rect(971, 55, 205, 65), $"DRAW PILE  {encounter.DrawCount}")) { openPile = "Draw pile"; pileScroll = Vector2.zero; }
             if (GUI.Button(new Rect(971, 130, 205, 65), $"DISCARD PILE  {encounter.DiscardCount}")) { openPile = "Discard pile"; pileScroll = Vector2.zero; }
             if (GUI.Button(new Rect(971, 374, 205, 36), $"EXHAUST PILE  {encounter.ExhaustCount}")) { openPile = "Exhaust pile"; pileScroll = Vector2.zero; }
@@ -165,7 +169,7 @@ namespace Arathos.Prototype
             for (int i = 0; i < PrototypeRun.ConsumableSlotCount; i++)
             {
                 var item = run.ConsumableAt(i);
-                GUI.enabled = openPile == null && encounter.Result == EncounterResult.Ongoing && item != null;
+                GUI.enabled = openPile == null && choosingCard < 0 && !encounter.HasPendingChoice && encounter.Result == EncounterResult.Ongoing && item != null;
                 if (GUI.Button(new Rect(971 + i * 69, 232, 65, 50), new GUIContent(item == null ? "Empty" : item.Name, item == null ? "" : ItemInfo(item))))
                     if (run.UseConsumable(i, selectedEnemy)) { AfterCombatAction(); break; }
             }
@@ -178,7 +182,7 @@ namespace Arathos.Prototype
             for (int i = 0; i < encounter.Hand.Count; i++)
             {
                 CardDefinition card = encounter.Hand[i];
-                GUI.enabled = openPile == null && encounter.Result == EncounterResult.Ongoing && !card.Unplayable && encounter.Energy >= encounter.HandCost(i);
+                GUI.enabled = openPile == null && choosingCard < 0 && !encounter.HasPendingChoice && encounter.Result == EncounterResult.Ongoing && !card.Unplayable && encounter.Energy >= encounter.HandCost(i);
                 if (i >= handVisuals.Count) break;
                 Rect baseRect = new Rect(handVisuals[i].Position.x, handVisuals[i].Position.y, cardStep - 8, 160);
                 bool hovered = GUI.enabled && new Rect(baseRect.x, baseRect.y - 12, baseRect.width, baseRect.height + 12).Contains(Event.current.mousePosition);
@@ -197,12 +201,14 @@ namespace Arathos.Prototype
                 GUI.Label(new Rect(cardRect.x + 5, cardRect.y + 92, cardRect.width - 10, 40), card.Description + (card.Banish ? "\nBanish" : ""), cardStyle);
                 GUI.Label(new Rect(cardRect.x + 5, cardRect.y + 132, cardRect.width - 10, 22), $"{encounter.HandCost(i)} energy  |  {card.Rarity}", cardStyle);
             }
-            GUI.enabled = openPile == null && encounter.Result == EncounterResult.Ongoing;
+            GUI.enabled = openPile == null && choosingCard < 0 && !encounter.HasPendingChoice && encounter.Result == EncounterResult.Ongoing;
             if (GUI.Button(new Rect(1025, 490, 150, 65), "END TURN")) { encounter.EndTurn(); ResetHandVisuals(); AfterCombatAction(); }
-            GUI.enabled = openPile == null;
+            GUI.enabled = openPile == null && choosingCard < 0;
             if (GUI.Button(new Rect(1025, 570, 150, 55), "RESTART FIGHT")) RestartFight();
             GUI.enabled = true;
             if (openPile != null) DrawPile();
+            if (choosingCard >= 0) DrawCardChoice();
+            else if (encounter.HasPendingChoice) DrawPendingChoice();
             DrawSaveError();
         }
 
@@ -225,6 +231,7 @@ namespace Arathos.Prototype
 
         private void AfterCombatAction()
         {
+            if (encounter.HasPendingChoice) return;
             run.RefreshCombatRewards();
             if (run.CollectVictory()) { rewardStarted = Time.unscaledTime; SaveCheckpoint(); }
         }
@@ -233,7 +240,7 @@ namespace Arathos.Prototype
         {
             int control = GUIUtility.GetControlID(FocusType.Passive);
             Event current = Event.current;
-            if (openPile != null || encounter.Result != EncounterResult.Ongoing) return false;
+            if (openPile != null || choosingCard >= 0 || encounter.HasPendingChoice || encounter.Result != EncounterResult.Ongoing) return false;
             if (current.type == EventType.MouseDown && current.button == 0 && rect.Contains(current.mousePosition) && dragIndex < 0)
             {
                 dragIndex = index; GUIUtility.hotControl = control;
@@ -258,6 +265,10 @@ namespace Arathos.Prototype
                         var visual = handVisuals[index]; handVisuals.RemoveAt(index); handVisuals.Insert(destination, visual);
                     }
                 }
+                else if (rect.Contains(current.mousePosition) && BeginCardChoice(index))
+                {
+                    played = true;
+                }
                 else if (rect.Contains(current.mousePosition) && encounter.Play(index, selectedEnemy, selectedEnemies))
                 {
                     handVisuals.RemoveAt(index);
@@ -272,6 +283,64 @@ namespace Arathos.Prototype
                 return played;
             }
             return false;
+        }
+
+        private bool BeginCardChoice(int index)
+        {
+            var card = encounter.Hand[index];
+            if (card.Effects.Count == 0 || !Encounter.IsChoiceEffect(card.Effects[0].Type) || card.Unplayable || encounter.HandCost(index) > encounter.Energy) return false;
+            var effect = card.Effects[0];
+            if (effect.Condition != EffectCondition.Always || effect.RepeatCount != 1 || card.Type == CardType.Power || (effect.Target != EffectTarget.Self && effect.Target != EffectTarget.Automatic)) return false;
+            bool handChoice = Encounter.IsHandChoice(effect.Type);
+            if (encounter.ChoiceCards(effect.Type).Count - (handChoice ? 1 : 0) <= 0) return false;
+            choosingCard = index; choosingEffect = effect.Type; chosenCardIndices.Clear(); pileScroll = Vector2.zero;
+            return true;
+        }
+
+        private void DrawPendingChoice()
+        {
+            var options = encounter.ChoiceCards(encounter.PendingChoiceType);
+            int required = encounter.PendingChoiceRequired;
+            Box(new Rect(0, 0, 1200, 700), new Color(0, 0, 0, 0.8f));
+            Box(new Rect(300, 65, 600, 570), new Color(0.1f, 0.14f, 0.19f));
+            Label(new Rect(330, 85, 500, 35), $"SELECT CARDS {chosenCardIndices.Count}/{required}", 22, Color.white);
+            pileScroll = GUI.BeginScrollView(new Rect(330, 140, 540, 400), pileScroll, new Rect(0, 0, 500, Mathf.Max(400, options.Count * 42)));
+            for (int i = 0; i < options.Count; i++)
+            {
+                if (!GUI.Button(new Rect(0, i * 42, 480, 36), (chosenCardIndices.Contains(i) ? "[x] " : "[ ] ") + options[i].DisplayName)) continue;
+                if (!chosenCardIndices.Remove(i) && chosenCardIndices.Count < required) chosenCardIndices.Add(i);
+            }
+            GUI.EndScrollView();
+            GUI.enabled = chosenCardIndices.Count == required;
+            if (GUI.Button(new Rect(625, 560, 245, 45), "CONFIRM") && encounter.SubmitPendingChoice(chosenCardIndices))
+            { chosenCardIndices.Clear(); pileScroll = Vector2.zero; ResetHandVisuals(); AfterCombatAction(); }
+            GUI.enabled = true;
+        }
+
+        private void DrawCardChoice()
+        {
+            if (choosingCard < 0 || choosingCard >= encounter.Hand.Count) { choosingCard = -1; return; }
+            var options = encounter.ChoiceCards(choosingEffect);
+            bool handChoice = Encounter.IsHandChoice(choosingEffect);
+            int available = options.Count - (handChoice ? 1 : 0);
+            if (!handChoice) available = Mathf.Min(available, 11 - encounter.Hand.Count);
+            int required = Mathf.Min(Mathf.Max(0, available), encounter.Hand[choosingCard].Effects[0].SelectionCount);
+            Box(new Rect(0, 0, 1200, 700), new Color(0, 0, 0, 0.8f));
+            Box(new Rect(300, 65, 600, 570), new Color(0.1f, 0.14f, 0.19f));
+            Label(new Rect(330, 85, 400, 35), $"SELECT CARDS {chosenCardIndices.Count}/{required}", 22, Color.white);
+            if (GUI.Button(new Rect(770, 85, 100, 35), "CANCEL")) { choosingCard = -1; return; }
+            pileScroll = GUI.BeginScrollView(new Rect(330, 140, 540, 400), pileScroll, new Rect(0, 0, 500, Mathf.Max(400, options.Count * 42)));
+            for (int i = 0; i < options.Count; i++)
+            {
+                if (handChoice && i == choosingCard) continue;
+                if (!GUI.Button(new Rect(0, i * 42, 480, 36), (chosenCardIndices.Contains(i) ? "[x] " : "[ ] ") + options[i].DisplayName)) continue;
+                if (!chosenCardIndices.Remove(i) && chosenCardIndices.Count < required) chosenCardIndices.Add(i);
+            }
+            GUI.EndScrollView();
+            GUI.enabled = chosenCardIndices.Count == required;
+            if (GUI.Button(new Rect(625, 560, 245, 45), "CONFIRM"))
+                if (encounter.Play(choosingCard, selectedEnemy, selectedEnemies, chosenCardIndices: chosenCardIndices)) { choosingCard = -1; chosenCardIndices.Clear(); ResetHandVisuals(); AfterCombatAction(); }
+            GUI.enabled = true;
         }
 
         private void DrawEnemies()
@@ -293,7 +362,7 @@ namespace Arathos.Prototype
                 if (enemy.Definition != null && enemy.Definition.Artwork != null) DrawSprite(new Rect(x + 8, 170, width - 16, 230), enemy.Definition.Artwork);
                 else DrawEnemy(new Rect(x + 8, 170, width - 16, 230));
                 if (enemy.Alive && selectedEnemies.Contains(i)) Label(new Rect(x + 12, 380, width - 24, 25), selectedEnemy == i ? "PRIMARY" : "SELECTED", 14, Color.white);
-                GUI.enabled = openPile == null && enemy.Alive;
+                GUI.enabled = openPile == null && choosingCard < 0 && enemy.Alive;
                 if (GUI.Button(new Rect(x + 8, 170, width - 16, 230), "", GUIStyle.none))
                 {
                     if (!Event.current.shift) selectedEnemies.Clear();

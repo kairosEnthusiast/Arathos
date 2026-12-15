@@ -5,7 +5,7 @@ Snapshot checked 2026-12-13 against the [Slay the Spire 2 status-effect index](h
 ## Arathos implementation
 
 - **Implemented as prototypes, requiring rules/timing verification:** Weak/Weakness, Vulnerable, Frail, Strength, Dexterity, Poison, Artifact, Thorns, Intangible, Regen and Doom; direct damage, Block, healing, draw and energy are also available. Strength Down and Dexterity Down change stats directly. Refer to `Assets/Arathos/Runtime/Prototype/Encounter.cs` for actual behavior.
-- **Not represented by the status list alone:** Exhaust, Retain, Ethereal, Innate, Unplayable, Eternal, Sly, temporary cost changes, attack/skill/power card types, status/curse cards, card creation, card upgrades, conditional and multi-hit attacks, discard choices, shuffle manipulation, delayed and event-triggered effects, equipment-granted cards, consumable generation, orbs, companions and multiplayer. These require additional design and implementation.
+- **Not represented by the status list alone:** player/enemy Exhaust, Retain, Ethereal, Innate and Unplayable, Banish, combat-only card creation, temporary whole-hand costs, basic conditions/repeats, combat-scoped player powers, selected event triggers and equipment-granted cards have prototype support. Eternal, Sly, fully functional status/curse cards, card-selection actions, comprehensive cost manipulation, enemy powers, consumable generation, orbs, companions and multiplayer remain incomplete. See `Docs/COMBAT_EFFECTS.md` for precise scope.
 - **Not yet verified:** precise StS2 timing, rounding, targeting, stacking and interactions. Prototypes are not a claim of exact reference-game behavior.
 
 ## Reference index

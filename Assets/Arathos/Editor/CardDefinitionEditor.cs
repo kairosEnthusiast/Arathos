@@ -1,4 +1,5 @@
 using Arathos.Cards;
+using Arathos.Prototype;
 using UnityEditor;
 using UnityEngine;
 
@@ -48,7 +49,7 @@ namespace Arathos.Editor
         public override void OnInspectorGUI()
         {
             EditorGUILayout.HelpBox("Set starting copies and Lootable separately. Empty Biomes means every biome. Add Effects in the order they resolve.", MessageType.Info);
-            EditorGUILayout.HelpBox("Effects can have a condition and repeat count. Power cards register Triggered Effects after they are played. Trigger targets must be Self or All Enemies.", MessageType.Info);
+            EditorGUILayout.HelpBox("Effects support conditions and repeat counts. Power cards register Triggered Effects after they are played. Triggers target Self or All Enemies; card-type filters apply to card events.", MessageType.Info);
             EditorGUILayout.HelpBox("Banish permanently removes the played copy after victory. Restarting an interrupted encounter restores the entry deck.", MessageType.Info);
             DrawDefaultInspector();
             var card = (CardDefinition)target;
@@ -56,8 +57,12 @@ namespace Arathos.Editor
             if (string.IsNullOrWhiteSpace(card.DisplayName)) EditorGUILayout.HelpBox("Give this card a display name.", MessageType.Warning);
             if (card.Effects.Count == 0) EditorGUILayout.HelpBox("This card has no effects.", MessageType.Warning);
             foreach (var effect in card.Effects)
+            {
                 if ((effect.Type == CardEffect.Draw || effect.Type == CardEffect.Energy) && effect.Target != EffectTarget.Automatic && effect.Target != EffectTarget.Self)
                     EditorGUILayout.HelpBox("Draw and Energy currently work only on Self.", MessageType.Warning);
+                if (Encounter.IsChoiceEffect(effect.Type) && (card.Type == CardType.Power || effect.RepeatCount != 1 || (effect.Target != EffectTarget.Self && effect.Target != EffectTarget.Automatic)))
+                    EditorGUILayout.HelpBox("Choice actions require an unrepeated Self choice on a non-Power card.", MessageType.Warning);
+            }
             EditorGUILayout.HelpBox("Automatic targets: Damage and offensive debuffs target opponents; other effects target the card's owner. Select a target per effect. Descriptions are written manually.", MessageType.None);
         }
     }

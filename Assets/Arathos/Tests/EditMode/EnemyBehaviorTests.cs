@@ -66,6 +66,66 @@ namespace Arathos.Tests
         }
 
         [Test]
+        public void EnemyUnplayableEtherealStatusLosesHealthBeforeExhausting()
+        {
+            var attack = Card("Enemy jab", CardEffect.Damage, 2);
+            var status = Card("Enemy status", CardEffect.Block, 0);
+            var data = new SerializedObject(status);
+            data.FindProperty("unplayable").boolValue = true;
+            data.FindProperty("ethereal").boolValue = true;
+            var effects = data.FindProperty("endOfTurnEffects"); effects.arraySize = 1;
+            effects.GetArrayElementAtIndex(0).FindPropertyRelative("type").enumValueIndex = (int)CardEffect.LoseHealth;
+            effects.GetArrayElementAtIndex(0).FindPropertyRelative("amount").intValue = 4;
+            data.ApplyModifiedPropertiesWithoutUndo();
+            var game = Setup(Card("Player block", CardEffect.Block, 1), attack, status, EnemyCondition.Always, 0);
+            game.EndTurn();
+            Assert.That(game.Enemies[0].Health, Is.EqualTo(16));
+            game.EndTurn();
+            Assert.That(game.Enemies[0].Health, Is.EqualTo(16));
+        }
+
+        [Test]
+        public void EnemyCreatesCombatOnlyCardForNextPlan()
+        {
+            var attack = Card("Enemy jab", CardEffect.Damage, 2);
+            var generated = Card("Generated guard", CardEffect.Block, 3, 0);
+            var creator = Card("Creator", CardEffect.CreateCard, 1);
+            var data = new SerializedObject(creator);
+            var effect = data.FindProperty("effects").GetArrayElementAtIndex(0);
+            effect.FindPropertyRelative("createdCard").objectReferenceValue = generated;
+            effect.FindPropertyRelative("createdCardDestination").enumValueIndex = (int)CreatedCardDestination.DrawPile;
+            data.ApplyModifiedPropertiesWithoutUndo();
+            var game = Setup(Card("Player block", CardEffect.Block, 1), attack, creator, EnemyCondition.Always, 0);
+            Assert.That(game.Enemies[0].PlannedCards.Any(c => c == creator), Is.True);
+            game.EndTurn();
+            Assert.That(game.Enemies[0].PlannedCards.Any(c => c == generated), Is.True);
+        }
+
+        [Test]
+        public void EnemyPowerActivatesOnLaterEnemyTurns()
+        {
+            var attack = Card("Enemy jab", CardEffect.Damage, 2);
+            var power = Card("Enemy power", CardEffect.Block, 0);
+            var data = new SerializedObject(power);
+            data.FindProperty("cardType").enumValueIndex = (int)CardType.Power;
+            var triggers = data.FindProperty("triggeredEffects"); triggers.arraySize = 1;
+            var trigger = triggers.GetArrayElementAtIndex(0);
+            trigger.FindPropertyRelative("trigger").enumValueIndex = (int)CombatTrigger.TurnStart;
+            var effect = trigger.FindPropertyRelative("effect");
+            effect.FindPropertyRelative("type").enumValueIndex = (int)CardEffect.Strength;
+            effect.FindPropertyRelative("amount").intValue = 1;
+            effect.FindPropertyRelative("target").enumValueIndex = (int)EffectTarget.Self;
+            data.ApplyModifiedPropertiesWithoutUndo();
+            var game = Setup(Card("Player block", CardEffect.Block, 1), attack, power, EnemyCondition.Always, 0);
+            Assert.That(game.Enemies[0].PlannedCards.Any(c => c == power), Is.True);
+            game.EndTurn();
+            Assert.That(game.Enemies[0].Strength, Is.Zero);
+            game.EndTurn();
+            Assert.That(game.Enemies[0].Strength, Is.EqualTo(1));
+            Assert.That(game.Enemies[0].PlannedCards.Any(c => c == power), Is.False);
+        }
+
+        [Test]
         public void EnemyExhaustsPlayedCardsAndCannotPlayUnplayableCards()
         {
             var attack = Card("Enemy jab", CardEffect.Damage, 2);

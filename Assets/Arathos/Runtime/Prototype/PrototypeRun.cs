@@ -50,7 +50,28 @@ namespace Arathos.Prototype
         public Encounter Encounter { get; private set; }
         public RunScreen Screen { get; private set; } = RunScreen.Map;
         public int PlayerHealth => Screen == RunScreen.Combat && Encounter != null ? Encounter.PlayerHealth : storedHealth;
-        public int PlayerMaxHealth { get { int total = Arathos.Prototype.Encounter.PlayerMaxHealth; foreach (var item in equipment.Values) if (item.Definition != null) total = checked(total + item.Definition.MaxHealthBonus); return total; } }
+        public int PlayerMaxHealth
+        {
+            get
+            {
+                int total = Arathos.Prototype.Encounter.PlayerMaxHealth;
+                var counts = new Dictionary<ItemSetDefinition, int>();
+                foreach (var item in equipment.Values)
+                {
+                    if (item.Definition == null) continue;
+                    total = checked(total + item.Definition.MaxHealthBonus);
+                    var set = item.Definition.EquipmentSet;
+                    if (set != null) { counts.TryGetValue(set, out int count); counts[set] = count + 1; }
+                }
+                foreach (var pair in counts)
+                    foreach (var bonus in pair.Key.Bonuses)
+                    {
+                        if (bonus == null || bonus.RequiredPieces < 1 || bonus.MaxHealthBonus < 0) throw new InvalidOperationException("Equipment set has an invalid bonus.");
+                        if (pair.Value >= bonus.RequiredPieces) total = checked(total + bonus.MaxHealthBonus);
+                    }
+                return total;
+            }
+        }
         public int Money { get; private set; }
         public int LastRewardMoney { get; private set; }
         public int MapRow { get; private set; } = -1;
@@ -217,15 +238,30 @@ namespace Arathos.Prototype
             var triggers = new List<TriggeredEffect>();
             var combatDeck = new List<CardDefinition>(deck);
             var combatIds = new List<string>(cardInstanceIds);
+            var setCounts = new Dictionary<ItemSetDefinition, int>();
+            var setsInSlotOrder = new List<ItemSetDefinition>();
             foreach (EquipmentSlot slot in Enum.GetValues(typeof(EquipmentSlot)))
                 if (equipment.TryGetValue(slot, out var item) && item.Definition != null)
                 {
                     effects.AddRange(item.Definition.CombatStartEffects); triggers.AddRange(item.Definition.TriggeredEffects);
+                    var set = item.Definition.EquipmentSet;
+                    if (set != null)
+                    {
+                        if (!setCounts.ContainsKey(set)) { setCounts.Add(set, 0); setsInSlotOrder.Add(set); }
+                        setCounts[set]++;
+                    }
                     foreach (var granted in item.Definition.GrantedCards)
                     {
                         if (granted == null || granted.Card == null || granted.Copies < 1) throw new ArgumentException("Equipment has an invalid granted card.");
                         for (int i = 0; i < granted.Copies; i++) { combatDeck.Add(granted.Card); combatIds.Add(null); }
                     }
+                }
+            foreach (var set in setsInSlotOrder)
+                foreach (var bonus in set.Bonuses)
+                {
+                    if (bonus == null || bonus.RequiredPieces < 1) throw new ArgumentException("Equipment set has an invalid bonus.");
+                    if (setCounts[set] < bonus.RequiredPieces) continue;
+                    effects.AddRange(bonus.CombatStartEffects); triggers.AddRange(bonus.TriggeredEffects);
                 }
             return new Encounter(seed, combatDeck, health, enemyName, enemyHealth, spawns, PlayerMaxHealth, effects, triggers, combatIds);
         }

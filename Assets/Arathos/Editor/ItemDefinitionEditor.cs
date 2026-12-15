@@ -24,8 +24,9 @@ namespace Arathos.Editor
         public override void OnInspectorGUI()
         {
             EditorGUILayout.HelpBox("Choose Equipment or Consumable. Starting Copies adds items to a new run's bag. Equipment uses Max Health Bonus and Combat Start Effects; consumables use Use Effects from an active slot during combat.", MessageType.Info);
-            EditorGUILayout.HelpBox("Equipment Triggered Effects support Turn Start, Card Played and Card Exhausted; select Self or All Enemies.", MessageType.Info);
+            EditorGUILayout.HelpBox("Equipment Triggered Effects support turn, card, damage, block and enemy-defeat events; select Self or All Enemies.", MessageType.Info);
             EditorGUILayout.HelpBox("Granted Cards are shuffled into the combat deck while this equipment is worn; they do not permanently enter the run deck.", MessageType.Info);
+            EditorGUILayout.HelpBox("Equipment Set references a set asset. Its qualifying piece-count bonuses apply once per combat.", MessageType.Info);
             DrawDefaultInspector();
             var item = (ItemDefinition)target;
             if (item.Placeholder) EditorGUILayout.HelpBox("Placeholder content: review and replace before release.", MessageType.Warning);

@@ -675,3 +675,278 @@
 - Unity compiled and the targeted equipment-card checkpoint test passed. The previous full suite had 58 passing tests; it was not rerun for this documentation and test-only change.
 - The same shuffle is reconstructed while deck, equipment assets and shuffle logic are unchanged; cross-version order is not guaranteed. No commit was made.
 
+## Overview
+- Date: 2026-12-14
+- Prompt: 26
+- Reviewed the remaining work and recorded the user's instruction to leave upgrade access and specific upgrades until near completion.
+
+## Mechanical Changes
+- None. The temporary map upgrade button remains.
+
+## Architectural Changes
+- None.
+
+## Questions
+- Should equipment maximum-HP changes adjust current HP as implemented?
+- How should more than ten Innate cards in the opening hand be handled?
+- What should upgrade costs and battle/event invocation rules be when that work resumes?
+
+## Recommendations for Next Steps
+- Prioritize missing combat effects and triggers, enemy powers, item interactions, and verifying the reference card/item inventories. Then build hand-authored reward buckets and shops.
+- Leave upgrade effects and moving the interface to battle/event calls until near project completion.
+
+## Troubleshooting
+- Documentation-only change; no tests were run. No commit was made.
+
+## Overview
+- Date: 2026-12-14
+- Prompt: 27
+- Expanded the combat effect foundation and added a detailed implementation and gaps document. The request to implement every listed system remains incomplete.
+
+## Mechanical Changes
+- Player powers and equipment can react to turn end, cards drawn or discarded, player HP damage, block gained and enemy defeat in addition to existing triggers; card events support a card-type filter.
+- Effects can check player energy, pile and hand sizes, cards played and source/target block. Hand costs can increase temporarily. Cards can be retrieved from the top of discard or exhaust piles while preserving copy identity.
+
+## Architectural Changes
+- Added typed conditions and events, guarded trigger dispatch, enemy-defeat tracking and exhaust copy IDs. Detailed semantics, ordering and limitations are in Docs/COMBAT_EFFECTS.md; the effects reference and authoring guides were updated.
+
+## Questions
+- Should equipment maximum-HP changes adjust current HP as implemented?
+- How should more than ten Innate cards in the opening hand be handled?
+- Which companion/orb equivalents, if any, belong in Arathos?
+
+## Recommendations for Next Steps
+- Complete choice-driven card movement and selected-card cost changes, richer nested trigger behavior, enemy powers and creation, and equipment set interactions. Audit the reference catalogue card by card.
+- Reminder: hand-author reward buckets once card sets are ready; leave upgrade effects and battle/event-only upgrade access until near completion.
+
+## Troubleshooting
+- Unity compiled and all 62 EditMode tests passed, including card-type-filtered draw triggers, enemy defeat, hand-count conditions and identity-preserving exhaust retrieval. Manual gameplay verification remains.
+- Trigger events produced while another trigger resolves are suppressed. Choice-driven movement, enemy powers and several other requested systems remain incomplete; see Docs/COMBAT_EFFECTS.md. No commit was made.
+
+## Overview
+- Date: 2026-12-14
+- Prompt: 28
+- Continued combat effects with card selection, chained triggers, limited enemy powers and creation, and equipment set bonuses.
+
+## Mechanical Changes
+- Single-effect player cards can select another hand card to discard, exhaust or change its cost, or select a discard/exhaust card to return to hand. Selection preserves card-copy identity and can be cancelled before playing.
+- Player trigger events queue in order instead of being suppressed; a 256-event bound stops loops. Enemy powers support selected turn and card triggers; enemy cards can create specified combat-only cards.
+- Equipment set assets provide piece-count tiers of combat-start effects and triggers. Every qualifying tier stacks while pieces are equipped.
+
+## Architectural Changes
+- Added choice action handling and a prototype selection dialog, FIFO player trigger dispatch, limited enemy power listeners and temporary card creation, and ItemSetDefinition assets. Set counts derive from equipped items and require no new save state. See Docs/COMBAT_EFFECTS.md and Docs/ITEM_AUTHORING.md.
+
+## Questions
+- Should equipment maximum-HP changes adjust current HP as implemented?
+- How should more than ten Innate cards in the opening hand be handled?
+- Which companion/orb equivalents, if any, belong in Arathos?
+
+## Recommendations for Next Steps
+- Complete multi-effect and multi-card choices, broader enemy power events and conditions, additional cost durations, status/curse behavior, noncombat set bonuses and the card-by-card effects audit.
+- Reminder: hand-author reward buckets after card sets are ready, then shops. Leave upgrade access and specific upgrades until near completion.
+
+## Troubleshooting
+- Unity compiled and all 70 EditMode tests passed, including card choices and copy identity, trigger chaining/loop protection, enemy power/creation and equipment set thresholds. The selection dialog still requires manual pointer verification.
+- Choices are currently limited to one unconditional effect on a non-Power card; enemy power events and set effects are limited as documented. No commit was made.
+
+## Overview
+- Date: 2026-12-14
+- Prompt: 29
+- Continued status and curse support with end-of-turn card effects and block-bypassing health loss for player and enemy hands.
+
+## Mechanical Changes
+- Cards remaining in a player's or enemy's hand can resolve configured end-of-turn effects before Ethereal, Retain and discard processing. Lose Health bypasses block and is limited by Intangible.
+- Enemy hand effects currently support combat-stat effects only; draw, energy, creation and card-selection effects are not supported there.
+
+## Architectural Changes
+- Added ordered end-of-turn effect lists to card definitions and resolve them from each combatant's hand snapshot. No persistent run state or save schema changed. See Docs/COMBAT_EFFECTS.md.
+
+## Questions
+- Should equipment maximum-HP changes adjust current HP as implemented?
+- How should more than ten Innate cards in the opening hand be handled?
+- Which companion/orb equivalents, if any, belong in Arathos?
+
+## Recommendations for Next Steps
+- Complete multi-effect and multi-card choices, broader enemy power events and conditions, additional cost durations, richer status/curse behavior, noncombat set bonuses and the card-by-card effects audit.
+- Reminder: hand-author reward buckets after card sets are ready, then shops. Leave upgrade access and specific upgrades until near completion.
+
+## Troubleshooting
+- Unity compiled and all 72 EditMode tests passed, including block-bypassing health loss and Ethereal status cleanup for player and enemy hands. Manual gameplay verification remains.
+- No commit was made.
+
+## Overview
+- Date: 2026-12-14
+- Prompt: 30
+- Extended choice cards to support additional effects after their initial selection.
+
+## Mechanical Changes
+- A non-Power card may now choose one card as its first effect and then resolve additional non-choice effects in order. Other choice restrictions remain.
+
+## Architectural Changes
+- Updated choice validation, the selection dialog and Inspector guidance. See Docs/COMBAT_EFFECTS.md.
+
+## Questions
+- Should equipment maximum-HP changes adjust current HP as implemented?
+- How should more than ten Innate cards in the opening hand be handled?
+- Which companion/orb equivalents, if any, belong in Arathos?
+
+## Recommendations for Next Steps
+- Complete choices after earlier effects and multiple choices, broader enemy power events and conditions, additional cost durations, richer status/curse behavior, noncombat set bonuses and the card-by-card effects audit.
+- Reminder: hand-author reward buckets after card sets are ready, then shops. Leave upgrade access and specific upgrades until near completion.
+
+## Troubleshooting
+- Unity compiled and all 72 EditMode tests passed, including a selection followed by a block effect. Manual selection-dialog interaction remains unverified.
+- No commit was made.
+
+## Overview
+- Date: 2026-12-14
+- Prompt: 31
+- Added seeded random combat-card generation for player and enemy effects, including supported conditions.
+
+## Mechanical Changes
+- Create Card can use a specific card or sample each copy independently from an authored non-empty pool. Enemy Self-targeted creation now supports the available effect conditions.
+- Generated cards remain combat-only. Encounter restart restores the seeded random stream; matching subsequent actions produce the same choices.
+
+## Architectural Changes
+- Card effect entries now include a generation mode and card pool. Player, triggered and enemy creation use validated definitions and the encounter RNG. See Docs/COMBAT_EFFECTS.md.
+
+## Questions
+- Should equipment maximum-HP changes adjust current HP as implemented?
+- How should more than ten Innate cards in the opening hand be handled?
+- Which companion/orb equivalents, if any, belong in Arathos?
+
+## Recommendations for Next Steps
+- Complete choices after earlier effects and multiple choices, broader enemy power events, additional cost durations, richer status/curse behavior, noncombat set bonuses and the card-by-card effects audit.
+- Reminder: hand-author reward buckets after card sets are ready, then shops. Leave upgrade access and specific upgrades until near completion.
+
+## Troubleshooting
+- Unity compiled and all 73 EditMode tests passed, including deterministic random generation and rejection of an empty generation pool. Manual gameplay verification remains.
+- No commit was made.
+
+## Overview
+- Date: 2026-12-14
+- Prompt: 32
+- Continued player pile manipulation with deterministic shuffle and copy-preserving movement.
+
+## Mechanical Changes
+- Effects can shuffle the discard pile into the draw pile, discard cards from the top of the draw pile, or move cards from the top of discard to the top of draw. Discarding from draw fires discard triggers.
+- The played card enters discard before its effects resolve, so ordinary played cards can be included in these actions.
+
+## Architectural Changes
+- Pile operations move card-copy IDs alongside definitions and use the encounter RNG for shuffling. See Docs/COMBAT_EFFECTS.md.
+
+## Questions
+- Should equipment maximum-HP changes adjust current HP as implemented?
+- How should more than ten Innate cards in the opening hand be handled?
+- Which companion/orb equivalents, if any, belong in Arathos?
+
+## Recommendations for Next Steps
+- Complete choices after earlier effects and multiple choices, broader enemy power events, additional cost durations, richer status/curse behavior, noncombat set bonuses and the card-by-card effects audit.
+- Reminder: hand-author reward buckets after card sets are ready, then shops. Leave upgrade access and specific upgrades until near completion.
+
+## Troubleshooting
+- Unity compiled and all 74 EditMode tests passed, including draw-to-discard pile movement. Manual selection-dialog and gameplay verification remain.
+- No commit was made.
+
+## Overview
+- Date: 2026-12-14
+- Prompt: 33
+- Extended combat card selection to multiple individual card copies.
+
+## Mechanical Changes
+- Choice effects can select multiple cards from hand, discard or exhaust, up to the configured Selection Count and available candidates or hand space. The selection dialog requires confirmation and can be cancelled.
+- Duplicate or invalid selections are rejected before the card is played. Selected copies retain their identities; discard and exhaust triggers run after all selected cards have moved.
+
+## Architectural Changes
+- Added Selection Count to card effects and multi-selection validation and UI. See Docs/COMBAT_EFFECTS.md for ordering and remaining limits.
+
+## Questions
+- Should equipment maximum-HP changes adjust current HP as implemented?
+- How should more than ten Innate cards in the opening hand be handled?
+- Which companion/orb equivalents, if any, belong in Arathos?
+
+## Recommendations for Next Steps
+- Complete choices after earlier effects and multiple choice effects, broader enemy power events, additional cost durations, richer status/curse behavior, noncombat set bonuses and the card-by-card effects audit.
+- Reminder: hand-author reward buckets after card sets are ready, then shops. Leave upgrade access and specific upgrades until near completion.
+
+## Troubleshooting
+- Unity compiled and all 75 EditMode tests passed, including multiple-card selection and duplicate rejection. Manual selection-dialog and gameplay verification remain.
+- No commit was made.
+
+## Overview
+- Date: 2026-12-14
+- Prompt: 34
+- Added a combat effect to remove all active powers from a target.
+
+## Mechanical Changes
+- Remove All Powers clears a combatant's active Power cards and listeners but leaves equipment and set listeners and ordinary status stacks intact.
+- Listener lists are snapshotted for the current event; removal affects later events, including queued events.
+
+## Architectural Changes
+- Power removal works for player and enemy combatants and uses safe listener snapshots. See Docs/COMBAT_EFFECTS.md.
+
+## Questions
+- Should equipment maximum-HP changes adjust current HP as implemented?
+- How should more than ten Innate cards in the opening hand be handled?
+- Which companion/orb equivalents, if any, belong in Arathos?
+
+## Recommendations for Next Steps
+- Complete choices after earlier effects and multiple choice effects, broader enemy power events, additional cost durations, richer status/curse behavior, noncombat set bonuses and the card-by-card effects audit.
+- Reminder: hand-author reward buckets after card sets are ready, then shops. Leave upgrade access and specific upgrades until near completion.
+
+## Troubleshooting
+- Unity compiled and all 76 EditMode tests passed, including power removal and listener behavior. Manual gameplay verification remains.
+- No commit was made.
+
+## Overview
+- Date: 2026-12-14
+- Prompt: 35
+- Added encounter-duration cost changes for individual selected card copies.
+
+## Mechanical Changes
+- Choice effects can discount or increase selected card costs for the rest of the encounter. Costs follow the selected copies through hand and piles, and reset at the next encounter or encounter-entry reload.
+- Generated and equipment-granted cards can have individual combat costs without becoming run-owned.
+
+## Architectural Changes
+- Combat cost overrides use per-copy identities, including temporary identities for generated and equipment-granted cards. Banish checks run ownership before removing a copy. See Docs/COMBAT_EFFECTS.md.
+
+## Questions
+- Should equipment maximum-HP changes adjust current HP as implemented?
+- How should more than ten Innate cards in the opening hand be handled?
+- Which companion/orb equivalents, if any, belong in Arathos?
+
+## Recommendations for Next Steps
+- Complete choices after earlier effects and multiple choice effects, broader enemy power events, other cost durations, richer status/curse behavior, noncombat set bonuses and the card-by-card effects audit.
+- Reminder: hand-author reward buckets after card sets are ready, then shops. Leave upgrade access and specific upgrades until near completion.
+
+## Troubleshooting
+- Unity compiled and all 77 EditMode tests passed, including a combat-cost change following a copy through exhaust and retrieval and resetting in a new encounter. Manual gameplay verification remains.
+- No commit was made.
+
+## Overview
+- Date: 2026-12-15
+- Prompt: 36
+- Continued the combat-effect work with sequential card choices and equipment-set maximum health.
+
+## Mechanical Changes
+- Non-Power cards may have multiple card-selection effects and can resolve other effects before a selection. Conditional choices are evaluated when reached; after play begins, choices must be completed before other combat actions.
+- An unconditional first choice can still be cancelled before the card is played. Selected card copies keep their identities as they move between piles.
+- Equipment-set tiers can add maximum health; changing equipment adjusts current health by the change in maximum, consistent with individual equipment bonuses.
+
+## Architectural Changes
+- The encounter resolver pauses and resumes a card's ordered effects around pending selections. The prototype interface presents each selection in sequence. See Docs/ARCHITECTURE.md and Docs/COMBAT_EFFECTS.md.
+- Set health is derived from saved equipped item definitions on restore; no save schema change is required. See Docs/ITEM_AUTHORING.md.
+
+## Questions
+- Should equipment maximum-HP changes adjust current HP as implemented?
+- How should more than ten Innate cards in the opening hand be handled?
+- Which companion/orb equivalents, if any, belong in Arathos?
+
+## Recommendations for Next Steps
+- Continue the remaining combat effects: choices in triggers/items/enemies, broader enemy power events, other cost durations, richer status/curse behavior, and the card-by-card effect audit. See Docs/COMBAT_EFFECTS.md for details.
+- Reminder: hand-author reward buckets after card sets are ready, then shops. Leave upgrade access and specific upgrades until near completion.
+
+## Troubleshooting
+- Unity compiled and all 80 EditMode tests passed, including sequential and conditional card choices and a set-health checkpoint round trip. The selection interface still needs manual gameplay verification.
+- The set-asset test saves its temporary assets before subsequent imports to avoid an intermittent Unity asset refresh issue.
+- No commit was made.
