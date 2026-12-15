@@ -4,7 +4,7 @@ using System.Collections.Generic;
 
 namespace Arathos.Cards
 {
-    public enum CardEffect { Damage, Block, Weakness, Heal, Draw, Energy, Vulnerable, Frail, Strength, Dexterity, Poison, Artifact, Thorns, Intangible, Regen, Doom, StrengthDown, DexterityDown, CreateCard, DiscountHandThisTurn, IncreaseHandCostThisTurn, RetrieveDiscardTop, RetrieveExhaustTop, ChooseDiscardHand, ChooseExhaustHand, ChooseRetrieveDiscard, ChooseRetrieveExhaust, ChooseDiscountHand, ChooseIncreaseHandCost, LoseHealth, ShuffleDiscardIntoDraw, DiscardDrawTop, MoveDiscardTopToDraw, RemoveAllPowers, ChooseDiscountCombat, ChooseIncreaseCostCombat }
+    public enum CardEffect { Damage, Block, Weakness, Heal, Draw, Energy, Vulnerable, Frail, Strength, Dexterity, Poison, Artifact, Thorns, Intangible, Regen, Doom, StrengthDown, DexterityDown, CreateCard, DiscountHandThisTurn, IncreaseHandCostThisTurn, RetrieveDiscardTop, RetrieveExhaustTop, ChooseDiscardHand, ChooseExhaustHand, ChooseRetrieveDiscard, ChooseRetrieveExhaust, ChooseDiscountHand, ChooseIncreaseHandCost, LoseHealth, ShuffleDiscardIntoDraw, DiscardDrawTop, MoveDiscardTopToDraw, RemoveAllPowers, ChooseDiscountCombat, ChooseIncreaseCostCombat, ChooseDiscountUntilPlayed, ChooseIncreaseCostUntilPlayed, ExhaustDrawTop, ExhaustDiscardTop, ShuffleDrawPile, RemoveSpecificPower, RemoveDebuffs, RemoveBuffs }
     public enum EffectTarget { Automatic, Self, SelectedEnemy, AllEnemies, SelectedEnemies }
     public enum CardRarity { Common, Uncommon, Rare, Special, Epic, Legendary }
     public enum CardSet { General, Mutant, Agent }
@@ -29,6 +29,7 @@ namespace Arathos.Cards
         [SerializeField] private CardGenerationMode generationMode;
         [SerializeField] private List<CardDefinition> generatedCardPool = new List<CardDefinition>();
         [SerializeField] private CreatedCardDestination createdCardDestination;
+        [SerializeField, Tooltip("Power definition removed by Remove Specific Power.")] private CardDefinition powerToRemove;
         public CardEffect Type => type;
         public int Amount => amount;
         public EffectTarget Target => target;
@@ -41,6 +42,7 @@ namespace Arathos.Cards
         public CardGenerationMode GenerationMode => generationMode;
         public IReadOnlyList<CardDefinition> GeneratedCardPool => generatedCardPool.AsReadOnly();
         public CreatedCardDestination CreatedCardDestination => createdCardDestination;
+        public CardDefinition PowerToRemove => powerToRemove;
     }
 
     [Serializable]

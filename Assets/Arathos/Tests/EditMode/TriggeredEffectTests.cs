@@ -10,6 +10,94 @@ namespace Arathos.Tests
     public class TriggeredEffectTests
     {
         [Test]
+        public void UntilPlayedDiscountFollowsCopyAcrossTurnsAndEndsWhenPlayed()
+        {
+            var chooser = ScriptableObject.CreateInstance<CardDefinition>();
+            var strike = Object.Instantiate(Resources.Load<CardDefinition>("PrototypeCards/Strike"));
+            var retrieve = ScriptableObject.CreateInstance<CardDefinition>();
+            try
+            {
+                var data = new SerializedObject(chooser); var effects = data.FindProperty("effects"); effects.arraySize = 1;
+                effects.GetArrayElementAtIndex(0).FindPropertyRelative("type").enumValueIndex = (int)CardEffect.ChooseDiscountUntilPlayed;
+                effects.GetArrayElementAtIndex(0).FindPropertyRelative("amount").intValue = 1; data.ApplyModifiedPropertiesWithoutUndo();
+                data = new SerializedObject(strike); data.FindProperty("exhaust").boolValue = true; data.ApplyModifiedPropertiesWithoutUndo();
+                data = new SerializedObject(retrieve); effects = data.FindProperty("effects"); effects.arraySize = 1;
+                effects.GetArrayElementAtIndex(0).FindPropertyRelative("type").enumValueIndex = (int)CardEffect.RetrieveExhaustTop;
+                effects.GetArrayElementAtIndex(0).FindPropertyRelative("amount").intValue = 1; data.ApplyModifiedPropertiesWithoutUndo();
+                var game = new Encounter(42, new[] { chooser, strike, retrieve }, 50, instanceIds: new[] { "chooser", "strike", "retrieve" });
+                Assert.That(game.Play(game.Hand.ToList().IndexOf(chooser), chosenCardIndex: game.Hand.ToList().IndexOf(strike)), Is.True);
+                game.EndTurn();
+                int selected = game.Hand.ToList().IndexOf(strike);
+                Assert.That(game.HandCost(selected), Is.Zero);
+                Assert.That(game.Play(selected), Is.True);
+                Assert.That(game.Play(game.Hand.ToList().IndexOf(retrieve)), Is.True);
+                selected = game.Hand.ToList().IndexOf(strike);
+                Assert.That(game.HandInstanceId(selected), Is.EqualTo("strike"));
+                Assert.That(game.HandCost(selected), Is.EqualTo(strike.Cost));
+            }
+            finally { Object.DestroyImmediate(chooser); Object.DestroyImmediate(strike); Object.DestroyImmediate(retrieve); }
+        }
+
+        [Test]
+        public void SpecificPowerRemovalLeavesOtherPowerListenersIntact()
+        {
+            var first = ScriptableObject.CreateInstance<CardDefinition>();
+            var second = ScriptableObject.CreateInstance<CardDefinition>();
+            var remove = ScriptableObject.CreateInstance<CardDefinition>();
+            var simple = ScriptableObject.CreateInstance<CardDefinition>();
+            try
+            {
+                foreach (var power in new[] { first, second })
+                {
+                    var data = new SerializedObject(power); data.FindProperty("cardType").enumValueIndex = (int)CardType.Power;
+                    var triggers = data.FindProperty("triggeredEffects"); triggers.arraySize = 1;
+                    var trigger = triggers.GetArrayElementAtIndex(0); trigger.FindPropertyRelative("trigger").enumValueIndex = (int)CombatTrigger.CardPlayed;
+                    var effect = trigger.FindPropertyRelative("effect"); effect.FindPropertyRelative("type").enumValueIndex = (int)CardEffect.Block;
+                    effect.FindPropertyRelative("target").enumValueIndex = (int)EffectTarget.Self;
+                    effect.FindPropertyRelative("amount").intValue = power == first ? 2 : 3; data.ApplyModifiedPropertiesWithoutUndo();
+                }
+                var edit = new SerializedObject(remove); var effects = edit.FindProperty("effects"); effects.arraySize = 1;
+                effects.GetArrayElementAtIndex(0).FindPropertyRelative("type").enumValueIndex = (int)CardEffect.RemoveSpecificPower;
+                effects.GetArrayElementAtIndex(0).FindPropertyRelative("amount").intValue = 1;
+                effects.GetArrayElementAtIndex(0).FindPropertyRelative("powerToRemove").objectReferenceValue = first; edit.ApplyModifiedPropertiesWithoutUndo();
+                var game = new Encounter(42, new[] { first, second, remove, simple }, 50);
+                Assert.That(game.Play(game.Hand.ToList().IndexOf(first)), Is.True);
+                Assert.That(game.Play(game.Hand.ToList().IndexOf(second)), Is.True);
+                Assert.That(game.Play(game.Hand.ToList().IndexOf(remove)), Is.True);
+                Assert.That(game.ActivePowers, Is.EquivalentTo(new[] { second }));
+                int before = game.PlayerBlock;
+                Assert.That(game.Play(game.Hand.ToList().IndexOf(simple)), Is.True);
+                Assert.That(game.PlayerBlock, Is.EqualTo(before + 3));
+            }
+            finally { Object.DestroyImmediate(first); Object.DestroyImmediate(second); Object.DestroyImmediate(remove); Object.DestroyImmediate(simple); }
+        }
+
+        [Test]
+        public void PileExhaustPreservesTheCardCopyAndStatusCleanupClearsDebuffs()
+        {
+            var effectCard = ScriptableObject.CreateInstance<CardDefinition>();
+            var strike = Object.Instantiate(Resources.Load<CardDefinition>("PrototypeCards/Strike"));
+            try
+            {
+                var data = new SerializedObject(effectCard); data.FindProperty("innate").boolValue = true;
+                var effects = data.FindProperty("effects"); effects.arraySize = 4;
+                var types = new[] { CardEffect.Weakness, CardEffect.Poison, CardEffect.RemoveDebuffs, CardEffect.ExhaustDrawTop };
+                for (int i = 0; i < types.Length; i++)
+                {
+                    var entry = effects.GetArrayElementAtIndex(i); entry.FindPropertyRelative("type").enumValueIndex = (int)types[i];
+                    entry.FindPropertyRelative("target").enumValueIndex = (int)EffectTarget.Self;
+                    entry.FindPropertyRelative("amount").intValue = 2;
+                }
+                data.ApplyModifiedPropertiesWithoutUndo();
+                var game = new Encounter(42, new[] { effectCard }.Concat(Enumerable.Repeat(strike, 7)), 50);
+                Assert.That(game.Play(game.Hand.ToList().IndexOf(effectCard)), Is.True);
+                Assert.That(game.Player.Weakness, Is.Zero); Assert.That(game.Player.Poison, Is.Zero);
+                Assert.That(game.ExhaustCount, Is.EqualTo(2)); Assert.That(game.DrawCount, Is.EqualTo(1));
+            }
+            finally { Object.DestroyImmediate(effectCard); Object.DestroyImmediate(strike); }
+        }
+
+        [Test]
         public void ConditionalFirstChoiceWaitsOnlyWhenItsConditionMatches()
         {
             var chooser = ScriptableObject.CreateInstance<CardDefinition>();

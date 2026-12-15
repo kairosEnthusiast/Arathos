@@ -58,6 +58,7 @@ namespace Arathos.Prototype
         private readonly List<string> handIds = new List<string>();
         private readonly HashSet<string> runOwnedIds = new HashSet<string>();
         private readonly Dictionary<string, int> combatCosts = new Dictionary<string, int>();
+        private readonly Dictionary<string, long> untilPlayedCosts = new Dictionary<string, long>();
         private readonly List<string> banishedIds = new List<string>();
         private readonly List<CardDefinition> playerExhaust = new List<CardDefinition>();
         private readonly List<string> exhaustIds = new List<string>();
@@ -163,6 +164,8 @@ namespace Arathos.Prototype
             if (itemEffects != null) foreach (var effect in itemEffects)
             {
                 if (effect == null) throw new ArgumentException("Missing item effect.");
+                if (effect.Type == CardEffect.RemoveSpecificPower || effect.Type == CardEffect.CreateCard || IsPlayerPileEffect(effect.Type) || IsChoiceEffect(effect.Type))
+                    throw new ArgumentException("This item start effect requires card effect data or an unsupported selection.");
                 if (effect.Target == ItemEffectTarget.Player) ApplyEffect(effect.Type, effect.Amount, Player, Player);
                 else if (effect.Target == ItemEffectTarget.AllEnemies)
                 {
@@ -175,9 +178,9 @@ namespace Arathos.Prototype
             Message = "The kaiju approaches. Play cards, then end your turn.";
         }
 
-        public static bool IsHandChoice(CardEffect type) => type == CardEffect.ChooseDiscardHand || type == CardEffect.ChooseExhaustHand || type == CardEffect.ChooseDiscountHand || type == CardEffect.ChooseIncreaseHandCost || type == CardEffect.ChooseDiscountCombat || type == CardEffect.ChooseIncreaseCostCombat;
+        public static bool IsHandChoice(CardEffect type) => type == CardEffect.ChooseDiscardHand || type == CardEffect.ChooseExhaustHand || type == CardEffect.ChooseDiscountHand || type == CardEffect.ChooseIncreaseHandCost || type == CardEffect.ChooseDiscountCombat || type == CardEffect.ChooseIncreaseCostCombat || type == CardEffect.ChooseDiscountUntilPlayed || type == CardEffect.ChooseIncreaseCostUntilPlayed;
         public static bool IsChoiceEffect(CardEffect type) => IsHandChoice(type) || type == CardEffect.ChooseRetrieveDiscard || type == CardEffect.ChooseRetrieveExhaust;
-        private static bool IsPlayerPileEffect(CardEffect type) => type == CardEffect.DiscountHandThisTurn || type == CardEffect.IncreaseHandCostThisTurn || type == CardEffect.RetrieveDiscardTop || type == CardEffect.RetrieveExhaustTop || type == CardEffect.ShuffleDiscardIntoDraw || type == CardEffect.DiscardDrawTop || type == CardEffect.MoveDiscardTopToDraw;
+        private static bool IsPlayerPileEffect(CardEffect type) => type == CardEffect.DiscountHandThisTurn || type == CardEffect.IncreaseHandCostThisTurn || type == CardEffect.RetrieveDiscardTop || type == CardEffect.RetrieveExhaustTop || type == CardEffect.ShuffleDiscardIntoDraw || type == CardEffect.DiscardDrawTop || type == CardEffect.MoveDiscardTopToDraw || type == CardEffect.ExhaustDrawTop || type == CardEffect.ExhaustDiscardTop || type == CardEffect.ShuffleDrawPile;
         public IReadOnlyList<CardDefinition> ChoiceCards(CardEffect type) => IsHandChoice(type) ? Hand : type == CardEffect.ChooseRetrieveDiscard ? DiscardPile : ExhaustPile;
 
         public bool Play(int index, int targetIndex = 0, IReadOnlyCollection<int> selectedTargets = null, int chosenCardIndex = -1, IReadOnlyCollection<int> chosenCardIndices = null)
@@ -216,6 +219,8 @@ namespace Arathos.Prototype
             {
                 if (effect.Type == CardEffect.CreateCard && (!ValidGeneration(effect) || (effect.Target != EffectTarget.Self && effect.Target != EffectTarget.Automatic)))
                 { Message = "Card creation requires a valid card or pool and Self target."; return false; }
+                if (effect.Type == CardEffect.RemoveSpecificPower && (effect.PowerToRemove == null || effect.PowerToRemove.Type != CardType.Power))
+                { Message = "Select a Power definition to remove."; return false; }
                 if (IsPlayerPileEffect(effect.Type) && effect.Target != EffectTarget.Self && effect.Target != EffectTarget.Automatic)
                 { Message = "Hand and pile effects require Self target."; return false; }
                 if ((effect.Type == CardEffect.Draw || effect.Type == CardEffect.Energy) && effect.Target != EffectTarget.Automatic && effect.Target != EffectTarget.Self)
@@ -231,6 +236,7 @@ namespace Arathos.Prototype
             if (needsEnemy && (targetIndex < 0 || targetIndex >= enemies.Count || !enemies[targetIndex].Alive)) { Message = "Select a living enemy."; return false; }
             string instanceId = handIds[index];
             Energy -= handCosts[index]; hand.RemoveAt(index); handCosts.RemoveAt(index); handIds.RemoveAt(index);
+            untilPlayedCosts.Remove(instanceId);
             if (firstChoice && IsHandChoice(choiceType)) for (int i = 0; i < chosen.Count; i++) if (chosen[i] > index) chosen[i]--;
             playerCardsThisTurn++;
             if (card.Type == CardType.Power) activePowers.Add(card);
@@ -300,15 +306,22 @@ namespace Arathos.Prototype
             var moved = new List<CardDefinition>();
             foreach (int index in indices)
             {
-            if (type == CardEffect.ChooseDiscountHand || type == CardEffect.ChooseIncreaseHandCost || type == CardEffect.ChooseDiscountCombat || type == CardEffect.ChooseIncreaseCostCombat)
+            if (type == CardEffect.ChooseDiscountHand || type == CardEffect.ChooseIncreaseHandCost || type == CardEffect.ChooseDiscountCombat || type == CardEffect.ChooseIncreaseCostCombat || type == CardEffect.ChooseDiscountUntilPlayed || type == CardEffect.ChooseIncreaseCostUntilPlayed)
             {
                 if (index >= hand.Count) return;
-                bool discount = type == CardEffect.ChooseDiscountHand || type == CardEffect.ChooseDiscountCombat;
+                bool discount = type == CardEffect.ChooseDiscountHand || type == CardEffect.ChooseDiscountCombat || type == CardEffect.ChooseDiscountUntilPlayed;
                 handCosts[index] = discount ? Math.Max(0, handCosts[index] - amount) : (int)Math.Min(int.MaxValue, (long)handCosts[index] + amount);
                 if (type == CardEffect.ChooseDiscountCombat || type == CardEffect.ChooseIncreaseCostCombat)
                 {
-                    int baseCost = CombatCost(handIds[index], hand[index]);
+                    int baseCost = combatCosts.TryGetValue(handIds[index], out int current) ? current : hand[index].Cost;
                     combatCosts[handIds[index]] = discount ? Math.Max(0, baseCost - amount) : (int)Math.Min(int.MaxValue, (long)baseCost + amount);
+                }
+                else if (type == CardEffect.ChooseDiscountUntilPlayed || type == CardEffect.ChooseIncreaseCostUntilPlayed)
+                {
+                    int baseCost = combatCosts.TryGetValue(handIds[index], out int current) ? current : hand[index].Cost;
+                    long prior = CombatCost(handIds[index], hand[index]);
+                    long updated = Math.Max(0, Math.Min(int.MaxValue, prior + (discount ? -(long)amount : amount)));
+                    untilPlayedCosts[handIds[index]] = updated - baseCost;
                 }
             }
             else if (type == CardEffect.ChooseDiscardHand || type == CardEffect.ChooseExhaustHand)
@@ -352,7 +365,7 @@ namespace Arathos.Prototype
             if (HasPendingChoice || Result != EncounterResult.Ongoing || item == null || item.Kind != ItemKind.Consumable || item.UseEffects.Count == 0) return false;
             foreach (var effect in item.UseEffects)
                 if (effect == null || !Enum.IsDefined(typeof(CardEffect), effect.Type) || !Enum.IsDefined(typeof(ItemEffectTarget), effect.Target) || effect.Amount < 0 ||
-                    effect.Type == CardEffect.CreateCard || IsPlayerPileEffect(effect.Type) || IsChoiceEffect(effect.Type) ||
+                    effect.Type == CardEffect.CreateCard || effect.Type == CardEffect.RemoveSpecificPower || IsPlayerPileEffect(effect.Type) || IsChoiceEffect(effect.Type) ||
                     (effect.Target != ItemEffectTarget.Player && (effect.Type == CardEffect.Draw || effect.Type == CardEffect.Energy)) ||
                     (effect.Target == ItemEffectTarget.SelectedEnemy && (targetIndex < 0 || targetIndex >= enemies.Count || !enemies[targetIndex].Alive)))
                     return false;
@@ -408,6 +421,19 @@ namespace Arathos.Prototype
                         int last = playerDiscard.Count - 1; playerDraw.Add(playerDiscard[last]); drawIds.Add(discardIds[last]); playerDiscard.RemoveAt(last); discardIds.RemoveAt(last);
                     }
                 }
+                else if ((effect.Type == CardEffect.ExhaustDrawTop || effect.Type == CardEffect.ExhaustDiscardTop) && target == Player)
+                {
+                    var pile = effect.Type == CardEffect.ExhaustDrawTop ? playerDraw : playerDiscard;
+                    var ids = effect.Type == CardEffect.ExhaustDrawTop ? drawIds : discardIds;
+                    for (int n = 0; n < effect.Amount && pile.Count > 0; n++)
+                    {
+                        int last = pile.Count - 1; var exhausted = pile[last];
+                        playerExhaust.Add(exhausted); exhaustIds.Add(ids[last]); pile.RemoveAt(last); ids.RemoveAt(last);
+                        Dispatch(CombatTrigger.CardExhausted, exhausted);
+                    }
+                }
+                else if (effect.Type == CardEffect.ShuffleDrawPile && target == Player) ShufflePlayerDraw();
+                else if (effect.Type == CardEffect.RemoveSpecificPower) RemoveSpecificPower(target, effect.PowerToRemove, effect.Amount);
                 else if (effect.Type == CardEffect.RemoveAllPowers)
                     RemovePowers(target);
                 else ApplyEffect(effect.Type, effect.Amount, target, source);
@@ -458,6 +484,8 @@ namespace Arathos.Prototype
                 throw new ArgumentException("Triggered draw and energy require Self.");
             if (trigger.Effect.Type == CardEffect.CreateCard && (trigger.Effect.Target != EffectTarget.Self || !ValidGeneration(trigger.Effect)))
                 throw new ArgumentException("Triggered card creation requires a card and Self target.");
+            if (trigger.Effect.Type == CardEffect.RemoveSpecificPower && (trigger.Effect.PowerToRemove == null || trigger.Effect.PowerToRemove.Type != CardType.Power))
+                throw new ArgumentException("Remove Specific Power requires a Power definition.");
             if (IsPlayerPileEffect(trigger.Effect.Type) && trigger.Effect.Target != EffectTarget.Self)
                 throw new ArgumentException("Hand and pile effects require Self target.");
         }
@@ -520,6 +548,12 @@ namespace Arathos.Prototype
                 case CardEffect.Heal: target.Health = Math.Min(target.MaxHealth, target.Health + amount); break;
                 case CardEffect.LoseHealth: target.Health = Math.Max(0, target.Health - (target.Intangible > 0 && amount > 0 ? 1 : amount)); break;
                 case CardEffect.RemoveAllPowers: RemovePowers(target); break;
+                case CardEffect.RemoveDebuffs:
+                    target.Weakness = target.Vulnerable = target.Frail = target.Poison = target.Doom = 0;
+                    target.Strength = Math.Max(0, target.Strength); target.Dexterity = Math.Max(0, target.Dexterity); break;
+                case CardEffect.RemoveBuffs:
+                    target.Artifact = target.Thorns = target.Intangible = target.Regen = 0;
+                    target.Strength = Math.Min(0, target.Strength); target.Dexterity = Math.Min(0, target.Dexterity); break;
                 case CardEffect.Draw: if (target == Player) DrawCards(amount); break;
                 case CardEffect.Energy: if (target == Player) Energy += amount; break;
             }
@@ -536,6 +570,15 @@ namespace Arathos.Prototype
                 activePowers.Clear();
             }
             else { target.ActivePowers.Clear(); target.Triggers.Clear(); }
+        }
+
+        private void RemoveSpecificPower(Combatant target, CardDefinition definition, int count)
+        {
+            if (definition == null || definition.Type != CardType.Power) throw new ArgumentException("Remove Specific Power requires a Power definition.");
+            var powers = target == Player ? activePowers : target.ActivePowers;
+            var triggers = target == Player ? combatTriggers : target.Triggers;
+            for (int i = 0; i < count && powers.Remove(definition); i++)
+                foreach (var trigger in definition.TriggeredEffects) triggers.Remove(trigger);
         }
 
         public void EndTurn()
@@ -623,9 +666,24 @@ namespace Arathos.Prototype
                     {
                         foreach (var effect in card.EndOfTurnEffects)
                         {
-                            if (effect == null || IsChoiceEffect(effect.Type) || (effect.Target != EffectTarget.Self && effect.Target != EffectTarget.Automatic && effect.Target != EffectTarget.AllEnemies) || effect.Type == CardEffect.Draw || effect.Type == CardEffect.Energy || effect.Type == CardEffect.CreateCard || IsPlayerPileEffect(effect.Type))
-                                throw new ArgumentException("Enemy end-of-turn effects support combat stats only and target Self or All Enemies.");
-                            Apply(effect, effect.Target == EffectTarget.AllEnemies ? Player : enemy, enemy);
+                            if (effect == null || IsChoiceEffect(effect.Type) || (effect.Target != EffectTarget.Self && effect.Target != EffectTarget.Automatic && effect.Target != EffectTarget.AllEnemies) || effect.Type == CardEffect.Energy || IsPlayerPileEffect(effect.Type) || ((effect.Type == CardEffect.Draw || effect.Type == CardEffect.CreateCard) && effect.Target == EffectTarget.AllEnemies) || (effect.Type == CardEffect.CreateCard && !ValidGeneration(effect)))
+                                throw new ArgumentException("Enemy end-of-turn effects require supported effects and targets.");
+                            if (effect.Type == CardEffect.Draw || effect.Type == CardEffect.CreateCard)
+                            {
+                                if (!MatchesEffectCondition(effect, enemy, enemy)) continue;
+                                for (int repeat = 0; repeat < effect.RepeatCount; repeat++)
+                                {
+                                    if (effect.Type == CardEffect.Draw) DrawEnemyCards(enemy, effect.Amount);
+                                    else for (int copy = 0; copy < effect.Amount; copy++)
+                                    {
+                                        var generated = GenerateCard(effect);
+                                        if (effect.CreatedCardDestination == CreatedCardDestination.Hand && enemy.CardHand.Count < 10) enemy.CardHand.Add(generated);
+                                        else if (effect.CreatedCardDestination == CreatedCardDestination.DrawPile) enemy.CardDraw.Add(generated);
+                                        else enemy.CardDiscard.Add(generated);
+                                    }
+                                }
+                            }
+                            else Apply(effect, effect.Target == EffectTarget.AllEnemies ? Player : enemy, enemy);
                             if (!enemy.Alive || !Player.Alive) break;
                         }
                         if (!enemy.Alive || !Player.Alive) break;
@@ -692,7 +750,12 @@ namespace Arathos.Prototype
         }
 
         private static string NewTemporaryCardId() => "temporary-" + Guid.NewGuid().ToString("N");
-        private int CombatCost(string id, CardDefinition card) => combatCosts.TryGetValue(id, out int cost) ? cost : card.Cost;
+        private int CombatCost(string id, CardDefinition card)
+        {
+            long cost = combatCosts.TryGetValue(id, out int overridden) ? overridden : card.Cost;
+            if (untilPlayedCosts.TryGetValue(id, out long delta)) cost += delta;
+            return (int)Math.Max(0, Math.Min(int.MaxValue, cost));
+        }
         private void StartTurn(int draw = 5) { Player.Block = 0; Energy = 3; for (int i = 0; i < hand.Count; i++) handCosts[i] = CombatCost(handIds[i], hand[i]); DrawCards(draw); Dispatch(CombatTrigger.TurnStart); }
         private void DrawCards(int count)
         {
@@ -790,11 +853,13 @@ namespace Arathos.Prototype
                     if (entry == null || entry.Effect == null || (entry.Trigger != CombatTrigger.TurnStart && entry.Trigger != CombatTrigger.TurnEnd && entry.Trigger != CombatTrigger.CardPlayed && entry.Trigger != CombatTrigger.CardExhausted)) return false;
                     if (entry.Effect.Target != EffectTarget.Self && entry.Effect.Target != EffectTarget.AllEnemies) return false;
                     if (entry.Effect.Type == CardEffect.Draw || entry.Effect.Type == CardEffect.Energy || entry.Effect.Type == CardEffect.CreateCard || IsPlayerPileEffect(entry.Effect.Type) || IsChoiceEffect(entry.Effect.Type)) return false;
+                    if (entry.Effect.Type == CardEffect.RemoveSpecificPower && (entry.Effect.PowerToRemove == null || entry.Effect.PowerToRemove.Type != CardType.Power)) return false;
                 }
             }
             foreach (var effect in card.Effects)
             {
                 if (effect.Type == CardEffect.CreateCard && (!ValidGeneration(effect) || (effect.Target != EffectTarget.Self && effect.Target != EffectTarget.Automatic))) return false;
+                if (effect.Type == CardEffect.RemoveSpecificPower && (effect.PowerToRemove == null || effect.PowerToRemove.Type != CardType.Power)) return false;
                 if (IsPlayerPileEffect(effect.Type) || IsChoiceEffect(effect.Type) || ((effect.Type == CardEffect.Draw || effect.Type == CardEffect.Energy) && effect.Target != EffectTarget.Self && effect.Target != EffectTarget.Automatic)) return false;
             }
             return true;

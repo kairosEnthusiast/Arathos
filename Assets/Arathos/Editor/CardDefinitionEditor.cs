@@ -62,6 +62,8 @@ namespace Arathos.Editor
                     EditorGUILayout.HelpBox("Draw and Energy currently work only on Self.", MessageType.Warning);
                 if (Encounter.IsChoiceEffect(effect.Type) && (card.Type == CardType.Power || effect.RepeatCount != 1 || (effect.Target != EffectTarget.Self && effect.Target != EffectTarget.Automatic)))
                     EditorGUILayout.HelpBox("Choice actions require an unrepeated Self choice on a non-Power card.", MessageType.Warning);
+                if (effect.Type == CardEffect.RemoveSpecificPower && (effect.PowerToRemove == null || effect.PowerToRemove.Type != CardType.Power))
+                    EditorGUILayout.HelpBox("Remove Specific Power requires a Power card definition.", MessageType.Warning);
             }
             EditorGUILayout.HelpBox("Automatic targets: Damage and offensive debuffs target opponents; other effects target the card's owner. Select a target per effect. Descriptions are written manually.", MessageType.None);
         }

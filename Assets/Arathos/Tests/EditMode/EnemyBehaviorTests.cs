@@ -66,6 +66,26 @@ namespace Arathos.Tests
         }
 
         [Test]
+        public void EnemyStatusCreatesCardAtEndOfTurnForNextPlan()
+        {
+            var attack = Card("Enemy jab", CardEffect.Damage, 2);
+            var generated = Card("Generated guard", CardEffect.Block, 3, 0);
+            var status = Card("Enemy status", CardEffect.Block, 0);
+            var data = new SerializedObject(status); data.FindProperty("unplayable").boolValue = true;
+            data.FindProperty("ethereal").boolValue = true;
+            var effects = data.FindProperty("endOfTurnEffects"); effects.arraySize = 1;
+            var effect = effects.GetArrayElementAtIndex(0);
+            effect.FindPropertyRelative("type").enumValueIndex = (int)CardEffect.CreateCard;
+            effect.FindPropertyRelative("amount").intValue = 1;
+            effect.FindPropertyRelative("createdCard").objectReferenceValue = generated;
+            effect.FindPropertyRelative("createdCardDestination").enumValueIndex = (int)CreatedCardDestination.DrawPile;
+            data.ApplyModifiedPropertiesWithoutUndo();
+            var game = Setup(Card("Player block", CardEffect.Block, 1), attack, status, EnemyCondition.Always, 0);
+            game.EndTurn();
+            Assert.That(game.Enemies[0].PlannedCards, Does.Contain(generated));
+        }
+
+        [Test]
         public void EnemyUnplayableEtherealStatusLosesHealthBeforeExhausting()
         {
             var attack = Card("Enemy jab", CardEffect.Damage, 2);
